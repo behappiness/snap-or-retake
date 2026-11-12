@@ -17,11 +17,14 @@ table, marked "no", and the next step builds on the last one that did.
 
 | # | change | why I expected it to help | config | fold 0 | fold 1 | fold 2 | fold 3 | out-of-fold | kept? |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | the reference, your own run (about 0.194) | | `configs/reference.yaml` | | | | | | yes |
-| 1 | | | | | | | | | |
+| 0 | reference, instructor's 768 px results | | `configs/reference.yaml` | 0.169 | 0.184 | 0.230 | 0.178 | 0.194 | yes |
+| 0b | reference at 512 px, instructor's CPU baseline | four folds fit the lab on CPU | | 0.190 | 0.199 | 0.238 | 0.190 | 0.207 | no |
+| 1 | learning rate 1e-3 at 512 px | smaller updates may reduce oscillation and improve convergence | `configs/lr1e-3.yaml` | 0.1924 | 0.2042 | 0.2367 | 0.2005 | 0.2108 | no |
 | 2 | | | | | | | | | |
 | 3 | | | | | | | | | |
 | 4 | | | | | | | | | |
+
+Lab 5 submission: `submissions/lr1e-3.csv`, public RMSE 0.23777, Kaggle submission 58276384; the four fold checkpoints are in `models/lr1e-3/`.
 
 **Selected submission:** step __, `submissions/<file>.csv`, public RMSE ____,
 checkpoint `<path or link>`.
