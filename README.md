@@ -157,6 +157,29 @@ the out-of-fold RMSE, which is 0.194 for the reference. The fold split is by
 into 4 folds of 370 to 560 photographs, and no page or layout is on both
 sides.
 
+Once all four folds have finished, score their output folder from the repository root:
+
+```bash
+docker compose run --rm dev python scripts/oof.py models/lr1e-3
+```
+
+Use one folder per experiment and seed. It must contain exactly four
+`*_val.csv` files, with `usability`, `pred` and `eval_ok` columns, as written by
+`src.train`. The script prints each fold's RMSE and the pooled out-of-fold
+RMSE, keeping only `eval_ok == 1` rows. The pooled score is computed over all
+those rows, rather than averaging the four fold RMSEs.
+
+Each invocation also logs `oof_rmse` and `n_eval_ok` to the `snap-or-retake`
+W&B project as a new `<folder-name>_oof` summary run, in the same group as the
+fold runs (`lr1e-3` in this example). To calculate the scores without creating
+another W&B run:
+
+```bash
+docker compose run --rm -e WANDB_MODE=disabled dev python scripts/oof.py models/lr1e-3
+```
+
+For argument help, run `docker compose run --rm dev python scripts/oof.py --help`.
+
 Everything that changes the result is in `configs/reference.yaml`. To try
 something, copy it (`cp configs/reference.yaml configs/my_try.yaml`), change
 the copy, and pass `--config configs/my_try.yaml` to `train`. Keep every
@@ -219,6 +242,7 @@ a result: the run starts before the seed is set.
 | `src/predict.py` | one or more checkpoints in, a submission out |
 | `src/tracking.py` | the Weights & Biases logging of `train.py` |
 | `scripts/sanity.py` | the checks before training (lab 4) |
+| `scripts/oof.py` | per-fold and pooled out-of-fold RMSE, with a W&B group summary |
 | `scripts/check_submission.py` | checks a submission file before you upload it |
 | `scripts/check_env.py` | checks the container, as in lab 3 |
 | `EXPERIMENTS.md` | the template of your experiment log |
