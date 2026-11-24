@@ -21,6 +21,7 @@ x-common: &common
     # whatever mode WANDB_MODE says, including disabled.
     WANDB_API_KEY: ${WANDB_API_KEY:-}
     WANDB_MODE: ${WANDB_MODE:-online}
+    KAGGLE_API_TOKEN: ${KAGGLE_API_TOKEN:-}
   # PyTorch DataLoader workers share memory through /dev/shm, which defaults to
   # a very small size in containers.
   shm_size: "8gb"

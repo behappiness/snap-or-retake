@@ -123,6 +123,20 @@ it:
 docker compose run --rm dev python scripts/check_submission.py submissions/reference.csv
 ```
 
+To upload a CSV produced by `src.predict`, put `KAGGLE_API_TOKEN=your-token`
+in `.env`. Rebuild once to install the Kaggle CLI, then run the uploader from
+the repository root:
+
+```bash
+docker compose build
+docker compose run --rm dev python scripts/submit.py submissions/lr1e-3.csv --message "lr=1e-3, 512 px; pooled OOF RMSE 0.2108"
+```
+
+The uploader runs the same submission checks before uploading to
+`snap-or-retake`, then waits up to 120 seconds for the score. Add `--dry-run`
+to validate without uploading. Use `--help` for argument help. Include the
+experiment change and pooled OOF RMSE in `--message`.
+
 Its score will be close to the reference line but probably not equal to it:
 another seed moves the private score anywhere between 0.204 and 0.216, and
 another GPU or a CPU does the arithmetic in a slightly different order.
@@ -244,6 +258,7 @@ a result: the run starts before the seed is set.
 | `scripts/sanity.py` | the checks before training (lab 4) |
 | `scripts/oof.py` | per-fold and pooled out-of-fold RMSE, with a W&B group summary |
 | `scripts/check_submission.py` | checks a submission file before you upload it |
+| `scripts/submit.py` | checks and uploads a prediction CSV to Kaggle |
 | `scripts/check_env.py` | checks the container, as in lab 3 |
 | `EXPERIMENTS.md` | the template of your experiment log |
 | `Dockerfile`, `docker-compose*.yml`, `requirements.txt` | lab 3's environment, unchanged |
