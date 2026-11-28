@@ -205,8 +205,11 @@ class Photos(Dataset):
 
     def __init__(self, paths, targets=None, size: int = 768, augment: bool = False,
                  max_shift: int = 16, channels: int = 1, mode: str = "plain", jitter: dict | None = None,
-                 kind: str = "safe", rotate: str = "none"):
+                 kind: str = "safe", rotate: str = "none", damage: dict | None = None):
         self.paths = list(paths)
+        # Synthetic tears, scribbles and stains with the label scaled by the
+        # share of text they destroy (src/damage.py): {p: probability, kinds: [...]}.
+        self.damage = damage or {}
         # Turning the photograph costs the label nothing: the labeller found the
         # page by its corner markers and turned it upright before the OCR (lab 1).
         # "90": a random quarter turn (square inputs only); "180": upside down
@@ -227,6 +230,12 @@ class Photos(Dataset):
 
     def __getitem__(self, i: int):
         x = letterbox(self.paths[i], self.size, self.channels, self.mode)
+        keep = 1.0
+        if self.augment and self.damage and np.random.rand() < float(self.damage.get("p", 0.3)):
+            from src.damage import apply as damage_apply
+            rng = np.random.default_rng(np.random.randint(2**31))
+            x, f = damage_apply(x, rng, tuple(self.damage.get("kinds", ("tear", "scribble", "stain"))))
+            keep = 1.0 - f
         if self.augment and self.jitter and x.ndim == 3:
             x = colour_jitter(x, self.jitter.get("hue", 0), self.jitter.get("sat", 0))
         if self.augment and self.kind == "jitter":
@@ -251,6 +260,12 @@ class Photos(Dataset):
         x = x[None] if x.ndim == 2 else x.transpose(2, 0, 1)        # (C, size, size)
         x = torch.from_numpy(np.ascontiguousarray(x)).float().div_(255)
         y = torch.tensor(self.targets[i]) if self.targets is not None else torch.tensor(float("nan"))
+        if keep != 1.0 and self.targets is not None:
+            y = y.clone()
+            if y.ndim == 0:
+                y = y * keep
+            else:
+                y[0] = y[0] * keep                         # the usability column; auxiliary ones untouched
         return x, y
 
 
@@ -363,4 +378,4 @@ def make_dataset(cfg: dict, paths, targets=None, augment: bool = False):
     return Photos(paths, targets, size=d["image_size"], augment=augment,
                   max_shift=t.get("max_shift", 0), channels=d.get("channels", 1),
                   mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"),
-                  rotate=str(t.get("rotate", "none")))
+                  rotate=str(t.get("rotate", "none")), damage=t.get("damage"))
