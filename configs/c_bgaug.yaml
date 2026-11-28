@@ -1,0 +1,36 @@
+# Row 11 + page-mask-aware augmentation (src/bgaug.py, SAM masks): the background changed, any angle, crops that keep the page, brightness 0.9-1.1; 16 epochs (row 23: 16 epochs alone did not help) since the network must learn the turned pages.
+#   bash scripts/run_folds.sh configs/c_bgaug.yaml models/c_bgaug
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 768
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 16
+  batch_size: 16
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  bgaug: {bg: 0.7, rotate: 0.5, crop: 0.2, gain: [0.9, 1.1]}   # src/bgaug.py
+
+wandb:
+  project: snap-or-retake

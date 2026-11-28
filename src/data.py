@@ -168,6 +168,11 @@ def _letterbox(path: Path, size: int, channels: int = 1, mode: str = "plain") ->
     labs 3 and 4: the cache keeps the colour for whoever needs it.
     """
     im = sharpness_page(path) if mode == "sharpness" else read_grey(path, channels)
+    return fit(im, size)
+
+
+def fit(im: np.ndarray, size) -> np.ndarray:
+    """Letterbox an image array: long side scaled to `size` (or into (height, width)), centred on grey."""
     H, W = (size, size) if np.isscalar(size) else tuple(size)     # a square, or (height, width)
     h, w = im.shape[:2]
     s = min(H / h, W / w)
@@ -205,8 +210,12 @@ class Photos(Dataset):
 
     def __init__(self, paths, targets=None, size: int = 768, augment: bool = False,
                  max_shift: int = 16, channels: int = 1, mode: str = "plain", jitter: dict | None = None,
-                 kind: str = "safe", rotate: str = "none", damage: dict | None = None):
+                 kind: str = "safe", rotate: str = "none", damage: dict | None = None,
+                 bgaug: dict | None = None):
         self.paths = list(paths)
+        # Page-mask-aware augmentation (src/bgaug.py): the background, the angle
+        # and the crop around the page change; the page's pixels do not.
+        self.bgaug = bgaug
         # Synthetic tears, scribbles and stains with the label scaled by the
         # share of text they destroy (src/damage.py): {p: probability, kinds: [...]}.
         self.damage = damage or {}
@@ -229,7 +238,13 @@ class Photos(Dataset):
         return len(self.paths)
 
     def __getitem__(self, i: int):
-        x = letterbox(self.paths[i], self.size, self.channels, self.mode)
+        if self.augment and self.bgaug is not None and self.mode == "plain":
+            from src.bgaug import augment as bg_augment
+            im = read_grey(Path(self.paths[i]), self.channels)
+            im = bg_augment(im, self.paths[i], self.bgaug, np.random.default_rng(np.random.randint(2**31)))
+            x = fit(im, self.size)
+        else:
+            x = letterbox(self.paths[i], self.size, self.channels, self.mode)
         keep = 1.0
         if self.augment and self.damage and np.random.rand() < float(self.damage.get("p", 0.3)):
             from src.damage import apply as damage_apply
@@ -378,4 +393,5 @@ def make_dataset(cfg: dict, paths, targets=None, augment: bool = False):
     return Photos(paths, targets, size=d["image_size"], augment=augment,
                   max_shift=t.get("max_shift", 0), channels=d.get("channels", 1),
                   mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"),
-                  rotate=str(t.get("rotate", "none")), damage=t.get("damage"))
+                  rotate=str(t.get("rotate", "none")), damage=t.get("damage"),
+                  bgaug=t.get("bgaug"))
