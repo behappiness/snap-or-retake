@@ -12,10 +12,10 @@ probability from the config (`train.bgaug`):
 
     bg      the background changed: brightness and gain, blur, noise, or a
             flat fill; the page (its mask grown by a few pixels) untouched
-    rotate  any angle; the canvas grows so that nothing is cut, then is
-            cropped back around the page so the page keeps its share of the
-            frame (its apparent size, which the label depends on, is kept)
-    crop    a tighter crop that always keeps the whole page
+    rotate  any angle, at scale 1, on an L x L canvas (L: the photograph's
+            long side), so the page keeps its size in pixels at the
+            network's input: nothing is ever resized (see `place`)
+    move    the page at another random position on that canvas, unturned
     gain    a global brightness factor in [lo, hi] (default 0.9-1.1)
 
 The mirror and the shift of the "safe" augmentation still apply afterwards.
@@ -27,7 +27,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-DEFAULTS = {"bg": 0.7, "rotate": 0.5, "crop": 0.2, "gain": [0.9, 1.1]}
+DEFAULTS = {"bg": 0.7, "rotate": 0.5, "move": 0.2, "gain": [0.9, 1.1]}
 
 
 def mask_path(image_path: Path) -> Path | None:
@@ -58,46 +58,37 @@ def change_background(x: np.ndarray, page: np.ndarray, rng: np.random.Generator)
     return np.clip(xf, 0, 255).astype(np.uint8)
 
 
-def rotate_keep_scale(x: np.ndarray, m: np.ndarray, rng: np.random.Generator):
+def place(x: np.ndarray, m: np.ndarray, angle: float, rng: np.random.Generator):
+    """Turn the photograph by `angle` about the page centre at scale 1 and place it on an L x L canvas.
+
+    L is the photograph's long side, so letterboxing the canvas to the network's
+    input uses exactly the factor the untouched photograph would get: the
+    page's pixels keep their size, which the OCR label depends on. The page
+    lands at a random position where it fits whole; the rest is the turned
+    background, extended by its edge pixels or a flat grey. None if a page
+    turned this way does not fit.
+    """
     h, w = m.shape
+    L = max(h, w)
     y0, y1, x0, x1 = _bbox(m)
-    share = max(y1 - y0, x1 - x0) / max(h, w)       # the page's share of the long side
-    ang = rng.uniform(-180, 180)
-    c = (w / 2, h / 2)
-    R = cv2.getRotationMatrix2D(c, ang, 1.0)
-    cos, sin = abs(R[0, 0]), abs(R[0, 1])
-    nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
-    R[0, 2] += nw / 2 - c[0]
-    R[1, 2] += nh / 2 - c[1]
-    # never a mirrored border: it would copy the page (its text) into the background
+    c = ((x0 + x1) / 2, (y0 + y1) / 2)
+    R = cv2.getRotationMatrix2D(c, angle, 1.0)
+    # where the page's corners go
+    pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float32)
+    q = cv2.transform(pts[None], R)[0]
+    pw, ph = q[:, 0].max() - q[:, 0].min(), q[:, 1].max() - q[:, 1].min()
+    if pw > L - 2 or ph > L - 2:
+        return None
+    # a random spot for the page's (turned) box inside the canvas
+    tx = rng.uniform(0, L - pw) - q[:, 0].min()
+    ty = rng.uniform(0, L - ph) - q[:, 1].min()
+    R[0, 2] += tx
+    R[1, 2] += ty
     border = cv2.BORDER_REPLICATE if rng.random() < 0.5 else cv2.BORDER_CONSTANT
     fill = int(rng.uniform(30, 220))
-    xr = cv2.warpAffine(x, R, (nw, nh), flags=cv2.INTER_LINEAR, borderMode=border, borderValue=fill)
-    mr = cv2.warpAffine(m.astype(np.uint8), R, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
-    # crop back around the page so that it fills the same share of the long side
-    ry0, ry1, rx0, rx1 = _bbox(mr)
-    side = max(ry1 - ry0, rx1 - rx0) / max(share, 1e-3)
-    cy, cx = (ry0 + ry1) / 2, (rx0 + rx1) / 2
-    ch, cw = (side, side * w / h) if h >= w else (side * h / w, side)
-    if (ry1 - ry0) > ch or (rx1 - rx0) > cw:        # keep the whole page inside
-        ch, cw = max(ch, ry1 - ry0 + 2), max(cw, rx1 - rx0 + 2)
-    t, l = int(round(cy - ch / 2)), int(round(cx - cw / 2))
-    pad = max(0, -t, -l, t + int(ch) - nh, l + int(cw) - nw) + 2
-    xr = cv2.copyMakeBorder(xr, pad, pad, pad, pad, border, value=fill)
-    mr = cv2.copyMakeBorder(mr, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0)
-    t, l = t + pad, l + pad
-    return xr[t:t + int(ch), l:l + int(cw)], mr[t:t + int(ch), l:l + int(cw)].astype(bool)
-
-
-def crop_keep_page(x: np.ndarray, m: np.ndarray, rng: np.random.Generator):
-    h, w = m.shape
-    y0, y1, x0, x1 = _bbox(m)
-    # never tighter than half the original margin: the page's apparent size changes little
-    t = int(rng.uniform(0, y0 / 2 + 1)) if y0 > 0 else 0
-    b = h - int(rng.uniform(0, (h - y1) / 2 + 1)) if y1 < h else h
-    lft = int(rng.uniform(0, x0 / 2 + 1)) if x0 > 0 else 0
-    r = w - int(rng.uniform(0, (w - x1) / 2 + 1)) if x1 < w else w
-    return x[t:b, lft:r], m[t:b, lft:r]
+    xr = cv2.warpAffine(x, R, (L, L), flags=cv2.INTER_LINEAR, borderMode=border, borderValue=fill)
+    mr = cv2.warpAffine(m.astype(np.uint8), R, (L, L), flags=cv2.INTER_NEAREST, borderValue=0)
+    return xr, mr.astype(bool)
 
 
 def augment(x: np.ndarray, image_path: Path, cfg: dict, rng: np.random.Generator) -> np.ndarray:
@@ -112,10 +103,16 @@ def augment(x: np.ndarray, image_path: Path, cfg: dict, rng: np.random.Generator
             page = cv2.dilate(m.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)   # the safe side
             if rng.random() < p["bg"]:
                 x = change_background(x, page, rng)
-            if rng.random() < p["rotate"]:
-                x, m = rotate_keep_scale(x, m, rng)
-            if rng.random() < p["crop"]:
-                x, m = crop_keep_page(x, m, rng)
+            turn, move = rng.random() < p["rotate"], rng.random() < p["move"]
+            if turn or move:
+                # an angle at which the page fits; a page that fills the frame only
+                # fits upside down, which keeps its box (and its label) too
+                for k in range(5):
+                    ang = (rng.uniform(-180, 180) if k < 4 else 180.0) if turn else 0.0
+                    out = place(x, page, ang, rng)
+                    if out is not None:
+                        x, _ = out
+                        break
     lo, hi = p["gain"]
     if hi > lo:
         x = np.clip(x.astype(np.float32) * rng.uniform(lo, hi), 0, 255).astype(np.uint8)

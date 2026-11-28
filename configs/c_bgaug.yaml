@@ -1,4 +1,4 @@
-# Row 11 + page-mask-aware augmentation (src/bgaug.py, SAM masks): the background changed, any angle, crops that keep the page, brightness 0.9-1.1; 16 epochs (row 23: 16 epochs alone did not help) since the network must learn the turned pages.
+# Row 11 + page-mask-aware augmentation (src/bgaug.py, SAM masks): the background changed, any angle and position at scale 1 (the page keeps its pixel size), brightness 0.9-1.1; 16 epochs (row 23: 16 epochs alone did not help) since the network must learn the turned pages.
 #   bash scripts/run_folds.sh configs/c_bgaug.yaml models/c_bgaug
 seed: 42
 
@@ -30,7 +30,7 @@ train:
   amp: true
   num_workers: 5
   loss: mse
-  bgaug: {bg: 0.7, rotate: 0.5, crop: 0.2, gain: [0.9, 1.1]}   # src/bgaug.py
+  bgaug: {bg: 0.7, rotate: 0.5, move: 0.2, gain: [0.9, 1.1]}   # src/bgaug.py: the page never resized
 
 wandb:
   project: snap-or-retake
