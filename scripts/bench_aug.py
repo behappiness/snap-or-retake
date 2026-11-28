@@ -23,7 +23,16 @@ import torch
 from torch.utils.data import DataLoader
 
 from src.config import load_config
-from src.data import TARGET, assign_folds, cache_path, fit, make_dataset, read_grey, train_table, worker_init
+from src.data import (
+    TARGET,
+    assign_folds,
+    cache_path,
+    fit,
+    make_dataset,
+    read_grey,
+    train_table,
+    worker_init,
+)
 
 
 def main() -> None:
