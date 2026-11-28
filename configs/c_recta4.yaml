@@ -1,0 +1,36 @@
+# As c_rect768 at the page's own proportions: 1086 x 768 instead of a 768 square (1.41x the pixels, no grey bars).
+#   bash scripts/run_folds.sh configs/c_recta4.yaml models/c_recta4
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/rect           # A4 pages warped from the page outline, 1448 px high, grey
+  cache_size: 1448
+  image_size: [1086, 768]        # height, width: A4
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  rotate: "180"
+
+wandb:
+  project: snap-or-retake

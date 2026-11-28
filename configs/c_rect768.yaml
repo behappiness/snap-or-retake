@@ -1,0 +1,36 @@
+# Row 11 on the rectified page (scripts/rectify.py): what the labelling pipeline gave Tesseract, letterboxed to 768 px; up is unknown, so 180-degree turns.
+#   bash scripts/run_folds.sh configs/c_rect768.yaml models/c_rect768
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/rect           # A4 pages warped from the page outline, 1448 px high, grey
+  cache_size: 1448
+  image_size: 768
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  rotate: "180"
+
+wandb:
+  project: snap-or-retake

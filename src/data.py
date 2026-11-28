@@ -131,7 +131,7 @@ def sharpness_page(path: Path) -> np.ndarray:
 def letterbox(path: Path, size: int, channels: int = 1, mode: str = "plain") -> np.ndarray:
     """The photograph, letterboxed: from a prebuilt table if scripts/build_tables.py wrote one."""
     path = Path(path)
-    if channels == 1 and mode == "plain" and path.suffix == ".jpg":
+    if channels == 1 and mode == "plain" and path.suffix == ".jpg" and np.isscalar(size):
         tab = _table(path.parent, size)
         if tab is not None and path.stem in tab[1]:
             return np.array(tab[0][tab[1][path.stem]])   # the same pixels, decoded once
@@ -168,14 +168,15 @@ def _letterbox(path: Path, size: int, channels: int = 1, mode: str = "plain") ->
     labs 3 and 4: the cache keeps the colour for whoever needs it.
     """
     im = sharpness_page(path) if mode == "sharpness" else read_grey(path, channels)
+    H, W = (size, size) if np.isscalar(size) else tuple(size)     # a square, or (height, width)
     h, w = im.shape[:2]
-    s = size / max(h, w)
+    s = min(H / h, W / w)
     if s != 1.0:
-        im = cv2.resize(im, (round(w * s), round(h * s)),
+        im = cv2.resize(im, (min(W, round(w * s)), min(H, round(h * s))),
                         interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
         h, w = im.shape[:2]
-    out = np.full((size, size) + im.shape[2:], GREY, np.uint8)
-    top, left = (size - h) // 2, (size - w) // 2
+    out = np.full((H, W) + im.shape[2:], GREY, np.uint8)
+    top, left = (H - h) // 2, (W - w) // 2
     out[top:top + h, left:left + w] = im
     return out
 
@@ -204,8 +205,13 @@ class Photos(Dataset):
 
     def __init__(self, paths, targets=None, size: int = 768, augment: bool = False,
                  max_shift: int = 16, channels: int = 1, mode: str = "plain", jitter: dict | None = None,
-                 kind: str = "safe"):
+                 kind: str = "safe", rotate: str = "none"):
         self.paths = list(paths)
+        # Turning the photograph costs the label nothing: the labeller found the
+        # page by its corner markers and turned it upright before the OCR (lab 1).
+        # "90": a random quarter turn (square inputs only); "180": upside down
+        # half the time (rectified pages, whose up is unknown).
+        self.rotate = rotate
         # lab 4, extra E1: "safe" (mirror and shift), "none", and two that change
         # what the label measures, on top of the safe ones, to measure the damage:
         # "jitter" (contrast x [0.6, 1.4], brightness +- 0.4 of the grey range's
@@ -228,14 +234,19 @@ class Photos(Dataset):
             x = np.clip((x.astype(np.float32) - 128) * c + 128 + b, 0, 255).astype(np.uint8)
         if self.augment and self.kind == "blur" and np.random.rand() < 0.5:
             x = cv2.GaussianBlur(x, (0, 0), np.random.uniform(0.5, 2.0))
+        if self.augment and self.rotate == "90" and x.shape[0] == x.shape[1]:
+            x = np.rot90(x, np.random.randint(4))
+        if self.augment and self.rotate == "180" and np.random.rand() < 0.5:
+            x = x[::-1, ::-1]
         if self.augment and self.kind != "none":
             if np.random.rand() < 0.5:
                 x = x[:, ::-1]
             s = self.max_shift
             if s:
+                H, W = x.shape[:2]
                 pad = np.pad(x, ((s, s), (s, s)) + ((0, 0),) * (x.ndim - 2), constant_values=GREY)
                 dy, dx = np.random.randint(0, 2 * s + 1, size=2)
-                x = pad[dy:dy + self.size, dx:dx + self.size]
+                x = pad[dy:dy + H, dx:dx + W]
         x = np.ascontiguousarray(x)
         x = x[None] if x.ndim == 2 else x.transpose(2, 0, 1)        # (C, size, size)
         x = torch.from_numpy(np.ascontiguousarray(x)).float().div_(255)
@@ -351,4 +362,5 @@ def make_dataset(cfg: dict, paths, targets=None, augment: bool = False):
                            augment=augment, max_shift=t.get("max_shift", 0))
     return Photos(paths, targets, size=d["image_size"], augment=augment,
                   max_shift=t.get("max_shift", 0), channels=d.get("channels", 1),
-                  mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"))
+                  mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"),
+                  rotate=str(t.get("rotate", "none")))

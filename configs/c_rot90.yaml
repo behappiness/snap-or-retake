@@ -1,0 +1,36 @@
+# Row 11 + a random quarter turn of the photograph: the labeller turned every page upright by its markers, so the label does not change.
+#   bash scripts/run_folds.sh configs/c_rot90.yaml models/c_rot90
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 768
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  rotate: "90"                   # label-free: rectified by the markers before the OCR (lab 1)
+
+wandb:
+  project: snap-or-retake
