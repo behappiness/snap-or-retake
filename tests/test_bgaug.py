@@ -97,3 +97,19 @@ def test_defaults_and_overrides():
     c = AugConfig.from_dict({"place": {"angle": [-30, 30]}})
     assert c.place.angle == Span(-30.0, 30.0)
     assert c.background.p == 0.7 and c.brightness.factor == Span(0.9, 1.1)
+
+
+def test_an_uncertain_mask_is_not_used(tmp_path):
+    import cv2
+
+    from src.bgaug import load_page
+    img = tmp_path / "work" / "reference" / "train_1024" / "ph_x.jpg"
+    mask = tmp_path / "work" / "mask_sam" / "train_512" / "ph_x.png"
+    mask.parent.mkdir(parents=True)
+    m = np.zeros((512, 288), np.uint8)
+    m[100:400, 50:240] = 200                                 # marked uncertain by the masking
+    cv2.imwrite(str(mask), m)
+    assert load_page(img, (1024, 576)) is None
+    m[m == 200] = 255                                        # confident
+    cv2.imwrite(str(mask), m)
+    assert load_page(img, (1024, 576)) is not None

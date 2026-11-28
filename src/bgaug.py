@@ -28,8 +28,8 @@ The edits, each with a probability and its own parameters (`AugConfig`):
     brightness  one factor for the whole image
 
 The page masks come from scripts/page_mask_sam.py (Segment Anything, offline);
-prediction never needs them. A photograph without a mask gets only the
-brightness factor.
+prediction never needs them. A photograph without a mask, or with one the
+masking marked uncertain, gets only the brightness factor.
 
 Config, under `train.bgaug` (every key optional; unknown keys are errors):
 
@@ -234,10 +234,11 @@ def mask_path(image_path: Path) -> Path:
 
 
 def load_page(image_path: Path, shape: tuple[int, int]) -> np.ndarray | None:
-    """The page mask at `shape` (bool), or None if there is none or it is implausibly small."""
+    """The page mask at `shape` (bool), or None if there is none, it is implausibly small, or the
+    masking marked it uncertain (value 200: its outline is not page-like, scripts/page_mask_sam.py)."""
     p = mask_path(image_path)
     m = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
-    if m is None:
+    if m is None or m.max() < 255:
         return None
     m = cv2.resize(m, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST) > 127
     return m if m.mean() > 0.02 else None

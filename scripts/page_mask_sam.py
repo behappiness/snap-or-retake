@@ -8,7 +8,8 @@ Run once, before training: src/bgaug.py reads the masks; prediction never
 needs them. A generic segmenter (`facebook/sam-vit-huge` by default, Meta,
 Apache-2.0, through Hugging Face transformers), no text or layout detector.
 
-For each photograph, at --size px on the long side:
+For each photograph, at --size px on the long side, its lightness first
+equalised (CLAHE, --clahe) so that a dark photograph is segmented like a bright one:
 
 1. text    dark strokes on a paper-bright surface (a black-hat filter, where
            the local background is as bright as paper): what makes the page
@@ -22,18 +23,27 @@ For each photograph, at --size px on the long side:
            0 turns it off); all with negative points at up to
            --negatives other large bright regions without text (a white
            wall, a table top), so that SAM leaves them out;
-4. choose  among the candidates of all prompts holding at least --min-cover
-           of the page's text, with predicted quality at least --min-score,
+4. choose  among the candidates of all prompts covering at least --min-share
+           of the photograph and holding at least --min-cover of the page's
+           text (of the bright region, if there is too little text to
+           trust), with predicted quality at least --min-score,
            the one whose edge looks most like a page's: paper (the colour
            between the text lines) just inside it, something else just
            outside. A text block, or the page with the table under it, loses;
 5. finish  fill holes; with --hull (the default) take the convex hull, so a
-           hand or a torn notch over the page counts as page.
+           hand or a torn notch over the page counts as page; with --quad
+           (the default) add the quadrilateral of the hull's four longest
+           edges, extended and intersected, so that a shadowed corner SAM
+           left out is page again.
 
-Writes <out>/<split>_<size>/<image_id>.png (255 = page), <out>/<split>_<size>.csv
-(page share, SAM's quality score, which candidate won) and, unless --no-vis,
+Writes <out>/<split>_<size>/<image_id>.png (255 = page; 200 = page, but its
+outline is not page-like: simplified to --corner-eps of its perimeter it
+is not a quadrilateral, typically a deep shadow cut a part away, so the
+augmentation leaves that photograph's background alone), <out>/<split>_<size>.csv
+(page share, SAM's quality score, the winning candidate, corners,
+confident) and, unless --no-vis,
 <out>_vis/<split>/<image_id>.jpg: the photograph with the mask outlined in
-red and the background dimmed, to look through by eye.
+red (yellow if uncertain) and the background dimmed, to look through by eye.
 """
 from __future__ import annotations
 
@@ -141,36 +151,102 @@ def edge_score(mask: np.ndarray, lab: np.ndarray, paper: np.ndarray, width: int)
     return d_out - d_in
 
 
-def choose(masks: np.ndarray, scores: np.ndarray, text: np.ndarray, lab: np.ndarray,
-           min_cover: float, min_score: float) -> int:
-    """Among the candidates holding >= min_cover of the page's text with quality >= min_score,
-    the one whose edge looks most like a page's (`edge_score`). With none, the one holding most text."""
-    cover = [(m & text).sum() / max(text.sum(), 1) for m in masks]
-    ok = [k for k in range(len(masks)) if cover[k] >= min_cover and scores[k] >= min_score]
+def choose(masks: np.ndarray, scores: np.ndarray, text: np.ndarray, guess: np.ndarray, lab: np.ndarray,
+           min_cover: float, min_score: float, min_share: float) -> int:
+    """Among plausible candidates, the one whose edge looks most like a page's (`edge_score`).
+
+    Plausible: at least `min_share` of the photograph, predicted quality at
+    least `min_score`, and holding at least `min_cover` of the page's text;
+    when the photograph shows too little text to trust (a very dark page),
+    of the bright-region guess instead. With none plausible, the largest
+    candidate holding most of the reference.
+    """
+    ref = text if text.sum() >= 0.002 * text.size else guess
+    cover = [(m & ref).sum() / max(ref.sum(), 1) for m in masks]
+    big = [m.mean() >= min_share for m in masks]
+    ok = [k for k in range(len(masks)) if cover[k] >= min_cover and scores[k] >= min_score and big[k]]
     if not ok:
-        return int(np.argmax(cover))
-    paper = paper_colour(lab, text)
+        return max(range(len(masks)), key=lambda k: (big[k], cover[k], masks[k].sum()))
+    paper = paper_colour(lab, text if ref is text else guess)
     width = max(3, round(0.015 * max(text.shape)))
     return max(ok, key=lambda k: edge_score(masks[k], lab, paper, width))
 
 
-def finish(mask: np.ndarray, hull: bool) -> np.ndarray:
+def equalise(bgr: np.ndarray, clip: float) -> np.ndarray:
+    """Local contrast equalisation (CLAHE) of the lightness, so that dark photographs are segmented
+    like bright ones; 0 leaves the photograph as it is. Only the masking sees this."""
+    if clip <= 0:
+        return bgr
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    lab[..., 0] = cv2.createCLAHE(clipLimit=clip, tileGridSize=(8, 8)).apply(lab[..., 0])
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
+def complete_quad(hull: np.ndarray, max_growth: float = 0.3) -> np.ndarray | None:
+    """The page as the quadrilateral of the hull's four longest edges, extended and intersected.
+
+    A page whose shadowed corner SAM left out has a hull with four long edges
+    (the page's sides) and one short one (the cut); intersecting the four
+    sides gives the corner back. None unless the result is convex and at most
+    `max_growth` larger than the hull.
+    """
+    pts = hull.reshape(-1, 2).astype(np.float64)
+    if len(pts) < 4:
+        return None
+    edges = [(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))]
+    longest = sorted(range(len(edges)), key=lambda i: -np.linalg.norm(edges[i][1] - edges[i][0]))[:4]
+    sides = [edges[i] for i in sorted(longest)]                 # in the hull's order around the page
+    corners = []
+    for (p1, p2), (q1, q2) in zip(sides, sides[1:] + sides[:1], strict=True):
+        d1, d2 = p2 - p1, q2 - q1
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) < 1e-6:
+            return None
+        t = ((q1[0] - p1[0]) * d2[1] - (q1[1] - p1[1]) * d2[0]) / den
+        corners.append(p1 + t * d1)
+    quad = np.array(corners, np.float32).reshape(-1, 1, 2)
+    if not cv2.isContourConvex(quad.astype(np.int32)):
+        return None
+    if cv2.contourArea(quad) > (1 + max_growth) * cv2.contourArea(hull.astype(np.float32)):
+        return None
+    return quad.astype(np.int32)
+
+
+def page_like(m: np.ndarray, eps: float) -> tuple[bool, int]:
+    """Is the outline a quadrilateral? A page in any perspective simplifies (to `eps` of its
+    perimeter) to four corners covering >= 95% of its hull; a page with a part cut away by a deep
+    shadow needs more. Returns (page-like, number of corners)."""
+    cnts, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return False, 0
+    h = cv2.convexHull(max(cnts, key=cv2.contourArea))
+    ap = cv2.approxPolyDP(h, eps * cv2.arcLength(h, True), True)
+    ok = len(ap) == 4 and cv2.contourArea(ap) >= 0.95 * cv2.contourArea(h)
+    return bool(ok), len(ap)
+
+
+def finish(mask: np.ndarray, hull: bool, quad: bool) -> np.ndarray:
     m = fill_holes(mask.astype(np.uint8))
     if not hull:
         return m
     cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = np.zeros_like(m)
-    if cnts:
-        cv2.fillPoly(out, [cv2.convexHull(max(cnts, key=cv2.contourArea))], 1)
+    if not cnts:
+        return out
+    h = cv2.convexHull(max(cnts, key=cv2.contourArea))
+    cv2.fillPoly(out, [h], 1)
+    q = complete_quad(h) if quad else None
+    if q is not None:
+        cv2.fillPoly(out, [q], 1)                     # union: the hull plus the recovered corners
     return out
 
 
-def overlay(small: np.ndarray, m: np.ndarray) -> np.ndarray:
-    """The photograph with the background dimmed and the mask outlined in red."""
+def overlay(small: np.ndarray, m: np.ndarray, confident: bool = True) -> np.ndarray:
+    """The photograph with the background dimmed and the mask outlined: red, or yellow if uncertain."""
     vis = small.copy()
     vis[m == 0] = (vis[m == 0] * 0.4).astype(np.uint8)
     cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cv2.drawContours(vis, cnts, -1, (0, 0, 255), 2)
+    cv2.drawContours(vis, cnts, -1, (0, 0, 255) if confident else (0, 255, 255), 2)
     return vis
 
 
@@ -204,6 +280,9 @@ def main() -> None:
     ap.add_argument("--box-grow", type=float, default=0.08, help="prompt box grown by this share on each side")
     ap.add_argument("--min-cover", type=float, default=0.8, help="a candidate must hold this share of the page's text")
     ap.add_argument("--min-score", type=float, default=0.7, help="a candidate's predicted quality at least this")
+    ap.add_argument("--min-share", type=float, default=0.05, help="a candidate covers at least this share of the photo")
+    ap.add_argument("--clahe", type=float, default=2.0,
+                    help="contrast equalisation (CLAHE clip limit) before masking, for dark photos; 0: off")
     ap.add_argument("--box-prompt", action=argparse.BooleanOptionalAction, default=True,
                     help="also prompt with the box around the bright region (all prompts' candidates compete)")
     ap.add_argument("--text-grow", type=float, default=0.15,
@@ -211,6 +290,10 @@ def main() -> None:
     ap.add_argument("--negatives", type=int, default=2, help="negative points on text-free bright regions")
     ap.add_argument("--hull", action=argparse.BooleanOptionalAction, default=True,
                     help="take the convex hull of the mask (safe side: more page)")
+    ap.add_argument("--quad", action=argparse.BooleanOptionalAction, default=True,
+                    help="complete the hull to the quadrilateral of its four longest edges (a cut corner back)")
+    ap.add_argument("--corner-eps", type=float, default=0.02,
+                    help="outline simplified to this share of its perimeter; not four corners: uncertain (value 200)")
     ap.add_argument("--out", type=Path, default=Path("data/work/mask_sam"))
     ap.add_argument("--vis", action=argparse.BooleanOptionalAction, default=True,
                     help="also write the photograph with its mask outlined, to look at")
@@ -243,6 +326,8 @@ def main() -> None:
             img = cv2.imread(str(raw / split / f"{i}.jpg"))
             s = a.size / max(img.shape[:2])
             small = cv2.resize(img, (round(img.shape[1] * s), round(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+            view = small                                                     # the overlay shows the photograph
+            small = equalise(small, a.clahe)                                 # a dim page is still the paper
             grey = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
             guess, text, positives, negatives = guess_page(grey, a.negatives)
             rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
@@ -256,17 +341,21 @@ def main() -> None:
                 mb, sb = seg(rgb, box, positives[:1], negatives)
                 masks, scores = np.concatenate([masks, mb]), np.concatenate([scores, sb])
             lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
-            k = choose(masks, scores, text, lab, a.min_cover, a.min_score)
-            m = finish(masks[k], a.hull)
-            rows.append({"image_id": i, "share": float(m.mean()), "score": float(scores[k]), "candidate": k})
+            k = choose(masks, scores, text, guess, lab, a.min_cover, a.min_score, a.min_share)
+            m = finish(masks[k], a.hull, a.quad)
+            confident, n_corners = page_like(m, a.corner_eps)
+            rows.append({"image_id": i, "share": float(m.mean()), "score": float(scores[k]), "candidate": k,
+                         "corners": n_corners, "confident": confident})
             if a.sheet:
                 canvas = np.full((a.size, a.size, 3), 255, np.uint8)
-                canvas[:small.shape[0], :small.shape[1]] = overlay(small, m)
+                canvas[:small.shape[0], :small.shape[1]] = overlay(view, m, confident)
                 tiles.append(cv2.resize(canvas, (256, 256)))
                 continue
-            cv2.imwrite(str(dst / f"{i}.png"), m * 255)
+            # 255: a confident page; 200: page, but its outline is not page-like (a
+            # deep shadow cut a part away), so src/bgaug.py will not edit around it
+            cv2.imwrite(str(dst / f"{i}.png"), m * (255 if confident else 200))
             if a.vis:
-                cv2.imwrite(str(vis_dir / f"{i}.jpg"), overlay(small, m), [cv2.IMWRITE_JPEG_QUALITY, 85])
+                cv2.imwrite(str(vis_dir / f"{i}.jpg"), overlay(view, m, confident), [cv2.IMWRITE_JPEG_QUALITY, 85])
             if n % 500 == 0:
                 print(split, n, flush=True)
         meta = pd.DataFrame(rows)
@@ -274,7 +363,8 @@ def main() -> None:
             Path("logs").mkdir(exist_ok=True)
             out = Path("logs") / f"_samsheet_{split}.jpg"
             cv2.imwrite(str(out), np.vstack([np.hstack(tiles[r:r + 8]) for r in range(0, len(tiles) - len(tiles) % 8, 8)]))
-            print(f"{split}: page share median {meta['share'].median():.2f}, score {meta['score'].median():.3f} -> {out}")
+            print(f"{split}: page share median {meta['share'].median():.2f}, score {meta['score'].median():.3f}, "
+                  f"uncertain {int((~meta['confident']).sum())} of {len(meta)} -> {out}")
             continue
         csv = a.out / f"{split}_{a.size}.csv"
         if a.skip_existing and csv.exists():
