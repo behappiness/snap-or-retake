@@ -18,7 +18,9 @@ The edits, each with a probability and its own parameters (`AugConfig`):
 
     background  one of the registered background edits (`BACKGROUND_OPS`,
                 drawn by weight) applied outside the page mask, which is
-                grown by a margin first so that only sure background changes
+                grown by a tiny margin first (a radius of `margin` x the long
+                side, about 2 px: the masks' own resampling error) so that
+                the edit hugs the page's edge
     place       turn by an angle drawn from a range and/or move the page to a
                 random spot on the canvas; rotation is interpolated at the
                 cache's resolution, before the network's downscale, so the
@@ -32,7 +34,7 @@ brightness factor.
 Config, under `train.bgaug` (every key optional; unknown keys are errors):
 
     bgaug:
-      background: {p: 0.7, margin: 0.007,
+      background: {p: 0.7, margin: 0.002,
                    ops: {gain: 1, blur: 1, noise: 1, flat: 1},
                    gain: [0.3, 1.6], offset: [-60, 60], blur_sigma: [2, 10],
                    noise_sigma: [5, 25], flat_level: [20, 235]}
@@ -71,7 +73,7 @@ class Span:
 @dataclass(frozen=True)
 class BackgroundConfig:
     p: float = 0.7
-    margin: float = 0.007                 # page mask grown by this share of the long side
+    margin: float = 0.002                 # page mask grown by this share of the long side (a radius)
     ops: Mapping[str, float] = field(default_factory=lambda: {"gain": 1, "blur": 1, "noise": 1, "flat": 1})
     gain: Span = Span(0.3, 1.6)
     offset: Span = Span(-60, 60)
@@ -256,8 +258,8 @@ class PageAugmenter:
     def edit_around(self, x: np.ndarray, page: np.ndarray, rng: Rng) -> np.ndarray:
         """The background and the page's place in the frame; the page's pixels untouched."""
         bg, pl = self.cfg.background, self.cfg.place
-        k = max(3, round(bg.margin * max(page.shape)))
-        safe = cv2.dilate(page.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)
+        r = max(1, round(bg.margin * max(page.shape)))          # hugging the edge: the mask's own error
+        safe = cv2.dilate(page.astype(np.uint8), np.ones((2 * r + 1, 2 * r + 1), np.uint8)).astype(bool)
         if rng.random() < bg.p:
             x = change_background(x, safe, rng, bg)
         turn, move = rng.random() < pl.rotate_p, rng.random() < pl.move_p
