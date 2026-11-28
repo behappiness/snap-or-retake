@@ -213,9 +213,11 @@ class Photos(Dataset):
                  kind: str = "safe", rotate: str = "none", damage: dict | None = None,
                  bgaug: dict | None = None):
         self.paths = list(paths)
-        # Page-mask-aware augmentation (src/bgaug.py): the background, the angle
-        # and the crop around the page change; the page's pixels do not.
-        self.bgaug = bgaug
+        # Page-aware augmentation (src/bgaug.py): the background, the angle and
+        # the position of the page change; its pixels and their size do not.
+        # Built here so that a wrong config fails before training starts.
+        from src.bgaug import PageAugmenter
+        self.page_aug = PageAugmenter(bgaug) if bgaug is not None else None
         # Synthetic tears, scribbles and stains with the label scaled by the
         # share of text they destroy (src/damage.py): {p: probability, kinds: [...]}.
         self.damage = damage or {}
@@ -238,11 +240,9 @@ class Photos(Dataset):
         return len(self.paths)
 
     def __getitem__(self, i: int):
-        if self.augment and self.bgaug is not None and self.mode == "plain":
-            from src.bgaug import augment as bg_augment
+        if self.augment and self.page_aug is not None and self.mode == "plain":
             im = read_grey(Path(self.paths[i]), self.channels)
-            im = bg_augment(im, self.paths[i], self.bgaug, np.random.default_rng(np.random.randint(2**31)))
-            x = fit(im, self.size)
+            x = fit(self.page_aug(im, self.paths[i], np.random.default_rng(np.random.randint(2**31))), self.size)
         else:
             x = letterbox(self.paths[i], self.size, self.channels, self.mode)
         keep = 1.0
@@ -287,6 +287,9 @@ class Photos(Dataset):
 def worker_init(worker_id: int) -> None:
     # each DataLoader worker gets its own numpy stream, derived from torch's seed
     np.random.seed(torch.initial_seed() % 2**32)
+    # one OpenCV thread per worker: the workers are the parallelism, and an
+    # OpenCV pool inside each of them would oversubscribe the cores
+    cv2.setNumThreads(1)
 
 
 # ------------------------------------------------------------------ native-resolution tiles

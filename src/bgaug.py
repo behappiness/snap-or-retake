@@ -1,119 +1,279 @@
-"""Augmentation that changes only what the OCR never saw: the background around the page.
+"""Page-aware augmentation: change only what the OCR never read, never the page's pixel size.
 
-The labeller found the page by its corner markers, warped it to a flat A4 and
-read only that (lab 1). So everything outside the page, and the page's angle
-in the frame, is free to change without touching the label; the page's own
-pixels (its sharpness, exposure, damage) are what the label measures and are
-never altered, except by a mild global brightness factor.
+Why it is label-safe. The labeller found the page by its four corner markers,
+warped it to a flat A4 and ran the OCR on that (lab 1). So the background
+around the page, the page's angle in the frame and its position are free to
+change. What the label measures is in the page's own pixels: their
+sharpness, exposure and damage, and their size, since the photograph's
+resolution decides how many pixels a character had. Hence two invariants,
+both covered by tests/test_bgaug.py:
 
-Uses the page masks of scripts/page_mask_sam.py (Segment Anything, offline;
-prediction never needs them). Per training photograph, each with its
-probability from the config (`train.bgaug`):
+* the page's pixels are never edited, except by one global brightness
+  factor close to 1 (`brightness`);
+* nothing is resized: a turned or moved photograph is drawn at scale 1 on an
+  L x L canvas (L its long side), so letterboxing it to the network's input
+  scales the page by exactly the factor the untouched photograph gets.
 
-    bg      the background changed: brightness and gain, blur, noise, or a
-            flat fill; the page (its mask grown by a few pixels) untouched
-    rotate  any angle, at scale 1, on an L x L canvas (L: the photograph's
-            long side), so the page keeps its size in pixels at the
-            network's input: nothing is ever resized (see `place`)
-    move    the page at another random position on that canvas, unturned
-    gain    a global brightness factor in [lo, hi] (default 0.9-1.1)
+The edits, each with a probability and its own parameters (`AugConfig`):
 
-The mirror and the shift of the "safe" augmentation still apply afterwards.
+    background  one of the registered background edits (`BACKGROUND_OPS`,
+                drawn by weight) applied outside the page mask, which is
+                grown by a margin first so that only sure background changes
+    place       turn by an angle drawn from a range and/or move the page to a
+                random spot on the canvas; rotation is interpolated at the
+                cache's resolution, before the network's downscale, so the
+                resampling blur shrinks with the downscale
+    brightness  one factor for the whole image
+
+The page masks come from scripts/page_mask_sam.py (Segment Anything, offline);
+prediction never needs them. A photograph without a mask gets only the
+brightness factor.
+
+Config, under `train.bgaug` (every key optional; unknown keys are errors):
+
+    bgaug:
+      background: {p: 0.7, margin: 0.007,
+                   ops: {gain: 1, blur: 1, noise: 1, flat: 1},
+                   gain: [0.3, 1.6], offset: [-60, 60], blur_sigma: [2, 10],
+                   noise_sigma: [5, 25], flat_level: [20, 235]}
+      place: {rotate_p: 0.5, angle: [-180, 180], move_p: 0.2, tries: 4,
+              border: {replicate: 1, constant: 1}, fill: [30, 220]}
+      brightness: {p: 1.0, factor: [0.9, 1.1]}
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-DEFAULTS = {"bg": 0.7, "rotate": 0.5, "move": 0.2, "gain": [0.9, 1.1]}
+Rng = np.random.Generator
 
 
-def mask_path(image_path: Path) -> Path | None:
-    """data/work/<cache>/<split>_<size>/<id>.jpg -> data/work/mask_sam/<split>_512/<id>.png"""
-    split = image_path.parent.name.split("_")[0]
-    p = image_path.parent.parent.parent / "mask_sam" / f"{split}_512" / f"{image_path.stem}.png"
-    return p if p.exists() else None
+# --------------------------------------------------------------- configuration
+
+@dataclass(frozen=True)
+class Span:
+    """A closed range [lo, hi] to draw a parameter from."""
+    lo: float
+    hi: float
+
+    def __post_init__(self):
+        if self.lo > self.hi:
+            raise ValueError(f"range [{self.lo}, {self.hi}] is empty")
+
+    def draw(self, rng: Rng) -> float:
+        return float(rng.uniform(self.lo, self.hi)) if self.hi > self.lo else float(self.lo)
 
 
-def _bbox(m: np.ndarray):
+@dataclass(frozen=True)
+class BackgroundConfig:
+    p: float = 0.7
+    margin: float = 0.007                 # page mask grown by this share of the long side
+    ops: Mapping[str, float] = field(default_factory=lambda: {"gain": 1, "blur": 1, "noise": 1, "flat": 1})
+    gain: Span = Span(0.3, 1.6)
+    offset: Span = Span(-60, 60)
+    blur_sigma: Span = Span(2, 10)        # in pixels of the cached photograph
+    noise_sigma: Span = Span(5, 25)
+    flat_level: Span = Span(20, 235)
+
+
+@dataclass(frozen=True)
+class PlaceConfig:
+    rotate_p: float = 0.5
+    angle: Span = Span(-180, 180)
+    move_p: float = 0.2
+    tries: int = 4                        # random angles to try before an upside-down turn
+    border: Mapping[str, float] = field(default_factory=lambda: {"replicate": 1, "constant": 1})
+    fill: Span = Span(30, 220)
+
+
+@dataclass(frozen=True)
+class BrightnessConfig:
+    p: float = 1.0
+    factor: Span = Span(0.9, 1.1)
+
+
+@dataclass(frozen=True)
+class AugConfig:
+    background: BackgroundConfig = BackgroundConfig()
+    place: PlaceConfig = PlaceConfig()
+    brightness: BrightnessConfig = BrightnessConfig()
+
+    @classmethod
+    def from_dict(cls, d: Mapping | None) -> AugConfig:
+        """The config from YAML: every key optional; unknown keys and impossible values are errors."""
+        d = dict(d or {})
+        sections = {"background": BackgroundConfig, "place": PlaceConfig, "brightness": BrightnessConfig}
+        _reject_unknown(d, sections, "bgaug")
+        return cls(**{name: _section(kind, d.get(name, {}), f"bgaug.{name}") for name, kind in sections.items()})
+
+
+def _reject_unknown(d: Mapping, known, where: str) -> None:
+    unknown = set(d) - set(known)
+    if unknown:
+        raise ValueError(f"unknown keys in {where}: {sorted(unknown)}; known: {sorted(known)}")
+
+
+def _section(kind, d: Mapping, where: str):
+    """One config section from a dict, each value converted and checked by its default's type."""
+    defaults = kind()
+    _reject_unknown(d, {f.name for f in fields(kind)}, where)
+    values = {}
+    for name, v in d.items():
+        default, key = getattr(defaults, name), f"{where}.{name}"
+        if isinstance(default, Span):
+            values[name] = Span(float(v[0]), float(v[1]))
+        elif name == "ops":
+            values[name] = _weights(v, BACKGROUND_OPS, key)
+        elif name == "border":
+            values[name] = _weights(v, BORDERS, key)
+        elif name == "p" or name.endswith("_p"):
+            values[name] = _probability(v, key)
+        elif isinstance(default, int):
+            values[name] = int(v)
+        else:
+            values[name] = float(v)
+    return kind(**values)
+
+
+def _weights(v: Mapping[str, float], known: Mapping, where: str) -> dict[str, float]:
+    _reject_unknown(v, known, where)
+    if any(w < 0 for w in v.values()) or sum(v.values()) <= 0:
+        raise ValueError(f"{where}: weights must be >= 0 and not all 0, got {dict(v)}")
+    return {k: float(w) for k, w in v.items()}
+
+
+def _probability(p, where: str) -> float:
+    if not 0 <= float(p) <= 1:
+        raise ValueError(f"{where} must be a probability, got {p}")
+    return float(p)
+
+
+# ----------------------------------------------------------- background edits
+# Each takes the whole image as float32 and returns an edited copy; the caller
+# keeps the page's pixels. A new edit is one function and one registry entry.
+
+def _gain(x: np.ndarray, rng: Rng, c: BackgroundConfig) -> np.ndarray:
+    return x * c.gain.draw(rng) + c.offset.draw(rng)
+
+
+def _blur(x: np.ndarray, rng: Rng, c: BackgroundConfig) -> np.ndarray:
+    return cv2.GaussianBlur(x, (0, 0), c.blur_sigma.draw(rng))
+
+
+def _noise(x: np.ndarray, rng: Rng, c: BackgroundConfig) -> np.ndarray:
+    return x + rng.normal(0, c.noise_sigma.draw(rng), x.shape).astype(np.float32)
+
+
+def _flat(x: np.ndarray, rng: Rng, c: BackgroundConfig) -> np.ndarray:
+    return np.full_like(x, c.flat_level.draw(rng)) + rng.normal(0, 3, x.shape).astype(np.float32)
+
+
+BACKGROUND_OPS: dict[str, Callable[[np.ndarray, Rng, BackgroundConfig], np.ndarray]] = {
+    "gain": _gain, "blur": _blur, "noise": _noise, "flat": _flat,
+}
+BORDERS = {"replicate": cv2.BORDER_REPLICATE, "constant": cv2.BORDER_CONSTANT}
+
+
+def _pick(weights: Mapping[str, float], rng: Rng) -> str:
+    keys = list(weights)
+    w = np.array([weights[k] for k in keys])
+    return keys[int(rng.choice(len(keys), p=w / w.sum()))]
+
+
+def change_background(x: np.ndarray, page: np.ndarray, rng: Rng, c: BackgroundConfig) -> np.ndarray:
+    """`x` with one background edit applied outside `page` (bool mask of the same height and width)."""
+    edited = BACKGROUND_OPS[_pick(c.ops, rng)](x.astype(np.float32), rng, c)
+    keep = page if x.ndim == 2 else page[..., None]
+    return np.where(keep, x, np.clip(edited, 0, 255).astype(np.uint8))
+
+
+# ------------------------------------------------------------------ geometry
+
+def _bbox(m: np.ndarray) -> tuple[int, int, int, int]:
     ys, xs = np.nonzero(m)
-    return ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    return int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
 
 
-def change_background(x: np.ndarray, page: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    bg = ~page
-    xf = x.astype(np.float32)
-    kind = rng.integers(4)
-    if kind == 0:                                   # brightness and gain
-        y = xf * rng.uniform(0.3, 1.6) + rng.uniform(-60, 60)
-    elif kind == 1:                                 # out of focus
-        y = cv2.GaussianBlur(xf, (0, 0), rng.uniform(2, 10))
-    elif kind == 2:                                 # sensor noise
-        y = xf + rng.normal(0, rng.uniform(5, 25), xf.shape)
-    else:                                           # a plain surface
-        y = np.full_like(xf, rng.uniform(20, 235)) + rng.normal(0, 3, xf.shape)
-    xf[bg] = y[bg]
-    return np.clip(xf, 0, 255).astype(np.uint8)
+def place(x: np.ndarray, page: np.ndarray, angle: float, rng: Rng, c: PlaceConfig):
+    """The photograph turned by `angle` about the page centre at scale 1, on an L x L canvas.
 
-
-def place(x: np.ndarray, m: np.ndarray, angle: float, rng: np.random.Generator):
-    """Turn the photograph by `angle` about the page centre at scale 1 and place it on an L x L canvas.
-
-    L is the photograph's long side, so letterboxing the canvas to the network's
-    input uses exactly the factor the untouched photograph would get: the
-    page's pixels keep their size, which the OCR label depends on. The page
-    lands at a random position where it fits whole; the rest is the turned
-    background, extended by its edge pixels or a flat grey. None if a page
-    turned this way does not fit.
+    L is the photograph's long side. The page's turned box lands at a random
+    spot where it fits whole; the rest is the turned background, extended by
+    a border mode drawn from `c.border`. Returns (image, page mask), or None
+    if the page turned this way does not fit.
     """
-    h, w = m.shape
-    L = max(h, w)
-    y0, y1, x0, x1 = _bbox(m)
-    c = ((x0 + x1) / 2, (y0 + y1) / 2)
-    R = cv2.getRotationMatrix2D(c, angle, 1.0)
-    # where the page's corners go
-    pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float32)
-    q = cv2.transform(pts[None], R)[0]
-    pw, ph = q[:, 0].max() - q[:, 0].min(), q[:, 1].max() - q[:, 1].min()
-    if pw > L - 2 or ph > L - 2:
+    h, w = page.shape
+    side = max(h, w)
+    y0, y1, x0, x1 = _bbox(page)
+    rot = cv2.getRotationMatrix2D(((x0 + x1) / 2, (y0 + y1) / 2), angle, 1.0)
+    box = np.array([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], np.float32)
+    corners = cv2.transform(box, rot)[0]
+    lo, hi = corners.min(0), corners.max(0)
+    if (hi - lo > side - 2).any():
         return None
-    # a random spot for the page's (turned) box inside the canvas
-    tx = rng.uniform(0, L - pw) - q[:, 0].min()
-    ty = rng.uniform(0, L - ph) - q[:, 1].min()
-    R[0, 2] += tx
-    R[1, 2] += ty
-    border = cv2.BORDER_REPLICATE if rng.random() < 0.5 else cv2.BORDER_CONSTANT
-    fill = int(rng.uniform(30, 220))
-    xr = cv2.warpAffine(x, R, (L, L), flags=cv2.INTER_LINEAR, borderMode=border, borderValue=fill)
-    mr = cv2.warpAffine(m.astype(np.uint8), R, (L, L), flags=cv2.INTER_NEAREST, borderValue=0)
-    return xr, mr.astype(bool)
+    rot[:, 2] += rng.uniform([0, 0], side - (hi - lo)) - lo
+    out = cv2.warpAffine(x, rot, (side, side), flags=cv2.INTER_CUBIC,
+                         borderMode=BORDERS[_pick(c.border, rng)], borderValue=c.fill.draw(rng))
+    moved = cv2.warpAffine(page.astype(np.uint8), rot, (side, side), flags=cv2.INTER_NEAREST, borderValue=0)
+    return out, moved.astype(bool)
 
 
-def augment(x: np.ndarray, image_path: Path, cfg: dict, rng: np.random.Generator) -> np.ndarray:
-    """x: the cached photograph (uint8, grey or RGB) before letterboxing."""
-    p = {**DEFAULTS, **(cfg or {})}
-    mp = mask_path(Path(image_path))
-    if mp is not None:
-        m = cv2.imread(str(mp), cv2.IMREAD_GRAYSCALE)
-        m = cv2.resize(m, (x.shape[1], x.shape[0]), interpolation=cv2.INTER_NEAREST) > 127
-        if m.sum() > 0.02 * m.size:
-            k = max(3, x.shape[0] // 150)
-            page = cv2.dilate(m.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)   # the safe side
-            if rng.random() < p["bg"]:
-                x = change_background(x, page, rng)
-            turn, move = rng.random() < p["rotate"], rng.random() < p["move"]
-            if turn or move:
-                # an angle at which the page fits; a page that fills the frame only
-                # fits upside down, which keeps its box (and its label) too
-                for k in range(5):
-                    ang = (rng.uniform(-180, 180) if k < 4 else 180.0) if turn else 0.0
-                    out = place(x, page, ang, rng)
-                    if out is not None:
-                        x, _ = out
-                        break
-    lo, hi = p["gain"]
-    if hi > lo:
-        x = np.clip(x.astype(np.float32) * rng.uniform(lo, hi), 0, 255).astype(np.uint8)
-    return x
+# ------------------------------------------------------------------ the pipeline
+
+def mask_path(image_path: Path) -> Path:
+    """data/work/<cache>/<split>_<size>/<id>.jpg -> data/work/mask_sam/<split>_512/<id>.png"""
+    image_path = Path(image_path)
+    split = image_path.parent.name.split("_")[0]
+    return image_path.parent.parent.parent / "mask_sam" / f"{split}_512" / f"{image_path.stem}.png"
+
+
+def load_page(image_path: Path, shape: tuple[int, int]) -> np.ndarray | None:
+    """The page mask at `shape` (bool), or None if there is none or it is implausibly small."""
+    p = mask_path(image_path)
+    m = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+    if m is None:
+        return None
+    m = cv2.resize(m, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST) > 127
+    return m if m.mean() > 0.02 else None
+
+
+class PageAugmenter:
+    """(cached photograph, its path, rng) -> augmented photograph at the same scale."""
+
+    def __init__(self, cfg: AugConfig | Mapping | None = None):
+        self.cfg = cfg if isinstance(cfg, AugConfig) else AugConfig.from_dict(cfg)
+
+    def __call__(self, x: np.ndarray, image_path: Path, rng: Rng) -> np.ndarray:
+        page = load_page(image_path, x.shape[:2])
+        if page is not None:
+            x = self.edit_around(x, page, rng)
+        return self.brighten(x, rng)
+
+    def edit_around(self, x: np.ndarray, page: np.ndarray, rng: Rng) -> np.ndarray:
+        """The background and the page's place in the frame; the page's pixels untouched."""
+        bg, pl = self.cfg.background, self.cfg.place
+        k = max(3, round(bg.margin * max(page.shape)))
+        safe = cv2.dilate(page.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)
+        if rng.random() < bg.p:
+            x = change_background(x, safe, rng, bg)
+        turn, move = rng.random() < pl.rotate_p, rng.random() < pl.move_p
+        if not (turn or move):
+            return x
+        # random angles first; a page that fills the frame fits only upside
+        # down, which keeps its box and its label
+        angles = [pl.angle.draw(rng) for _ in range(pl.tries)] + [180.0] if turn else [0.0]
+        for a in angles:
+            placed = place(x, safe, a, rng, pl)
+            if placed is not None:
+                return placed[0]
+        return x
+
+    def brighten(self, x: np.ndarray, rng: Rng) -> np.ndarray:
+        b = self.cfg.brightness
+        if rng.random() >= b.p:
+            return x
+        return np.clip(x.astype(np.float32) * b.factor.draw(rng), 0, 255).astype(np.uint8)

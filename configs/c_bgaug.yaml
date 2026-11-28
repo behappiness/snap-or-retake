@@ -30,7 +30,10 @@ train:
   amp: true
   num_workers: 5
   loss: mse
-  bgaug: {bg: 0.7, rotate: 0.5, move: 0.2, gain: [0.9, 1.1]}   # src/bgaug.py: the page never resized
+  bgaug:                         # src/bgaug.py: the page never edited, never resized
+    background: {p: 0.7}
+    place: {rotate_p: 0.5, move_p: 0.2}
+    brightness: {p: 1.0, factor: [0.9, 1.1]}
 
 wandb:
   project: snap-or-retake
