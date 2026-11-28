@@ -1,0 +1,8 @@
+# Only for `python -m src.prepare --config configs/data_native.yaml`: writes the
+# lossless grey native-resolution cache that the high-resolution configs read.
+seed: 42
+data:
+  raw: data/raw
+  work: data/work/native
+  cache_size: 2048
+  cache_format: npy

@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from torch.utils.data import DataLoader
 
-from src.data import TARGET, Photos, cache_path, test_table
+from src.data import TARGET, cache_path, make_dataset, test_table
 from src.evaluate import predict
 from src.model import load_checkpoint
 
@@ -26,6 +26,7 @@ def main() -> None:
     ap.add_argument("--out", default="submissions/reference.csv")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--tta", action="store_true", help="average each photograph with its left-right mirror")
     a = ap.parse_args()
 
     preds, sub = [], None
@@ -37,9 +38,9 @@ def main() -> None:
         if missing:
             raise SystemExit(f"{len(missing)} test photographs are not resized yet; "
                              f"run python -m src.prepare first")
-        dl = DataLoader(Photos(paths, size=cfg["data"]["image_size"]),
+        dl = DataLoader(make_dataset(cfg, paths),
                         batch_size=a.batch_size, num_workers=a.workers)
-        preds.append(predict(model, dl, cfg["train"]["amp"]))
+        preds.append(predict(model, dl, cfg["train"]["amp"], tta=a.tta))
         print(f"{ck}: mean {preds[-1].mean():.4f}, sd {preds[-1].std():.4f}")
 
     sub[TARGET] = np.clip(np.mean(preds, axis=0), 0, 1).round(5)

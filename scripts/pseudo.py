@@ -1,0 +1,57 @@
+"""Pseudo-labels for the unlabelled test photographs, from an ensemble of fold checkpoints.
+
+    python scripts/pseudo.py models/a models/b ... --out data/work/pseudo/mean6 [--tta]
+    python scripts/pseudo.py models/a:3 models/b ...      # a weighted mean: a counts three times
+
+Writes fold0.csv ... fold3.csv and all.csv (image_id, usability). fold<k>.csv
+is the mean of the k-th fold checkpoint of every model folder: models that
+never saw fold k's photographs, so a student validated on fold k learns
+nothing about fold k from its teacher. all.csv is the mean of every
+checkpoint, for the student trained on all photographs. Using the test
+pixels at training time is allowed (practices/README.md, section 2); each
+prediction is still made from one test photograph.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+from torch.utils.data import DataLoader
+
+from src.data import cache_path, make_dataset, test_table
+from src.evaluate import predict
+from src.model import load_checkpoint
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("folders", nargs="+", help="model folders, each optionally :weight")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--tta", action="store_true")
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    per_fold = {k: [] for k in range(4)}
+    weights = {k: [] for k in range(4)}
+    sub = None
+    for spec in a.folders:
+        folder, _, w = spec.partition(":")
+        folder, w = Path(folder), float(w or 1)
+        for k in range(4):
+            (ck,) = sorted(folder.glob(f"*_fold{k}_*.pt"))
+            model, cfg = load_checkpoint(ck)
+            sub = test_table(cfg)
+            dl = DataLoader(make_dataset(cfg, [cache_path(cfg, "test", i) for i in sub["image_id"]]),
+                            batch_size=16, num_workers=4)
+            per_fold[k].append(predict(model, dl, cfg["train"]["amp"], tta=a.tta))
+            weights[k].append(w)
+            print(f"{ck}: mean {per_fold[k][-1].mean():.4f}", flush=True)
+    for k in range(4):
+        sub.assign(usability=np.average(per_fold[k], 0, weights[k])).to_csv(a.out / f"fold{k}.csv", index=False)
+    allp = np.average([p for k in range(4) for p in per_fold[k]], 0, [w for k in range(4) for w in weights[k]])
+    sub.assign(usability=allp).to_csv(a.out / "all.csv", index=False)
+    print(f"-> {a.out}")
+
+
+if __name__ == "__main__":
+    main()

@@ -30,6 +30,7 @@ This file only puts the pieces together, each in a file of its own:
 from __future__ import annotations
 
 import argparse
+import copy
 import math
 import time
 from pathlib import Path
@@ -41,11 +42,12 @@ from torch.utils.data import DataLoader
 
 from src import tracking
 from src.config import autocast, device, load_config, seed_everything
-from src.data import TARGET, Photos, assign_folds, cache_path, train_table, worker_init
-from src.evaluate import predict, rmse
+from src.data import TARGET, Photos, assign_folds, cache_path, make_dataset, train_table, worker_init
+from src.evaluate import predict, rmse, to_device
 from src.loss import loss_fn
 from src.model import build_model
-from src.optim import lr_at, param_groups
+from src.degrade import degrade, ranking_loss
+from src.optim import lr_at, param_groups, param_groups_lr
 
 
 def pixel_stats(ds: Photos, n: int = 200) -> tuple[float, float]:
@@ -77,7 +79,8 @@ def main() -> None:
     d, t = cfg["data"], cfg["train"]
     # The run's name ends up in every file it writes; keep it unique if you
     # change something that is not in it (or pass another --out).
-    name = f"smallcnn_{d['image_size']}_fold{a.fold}_seed{cfg['seed']}"
+    arch = cfg["model"].get("name", "smallcnn").split(".")[0]
+    name = f"{arch}_{d['image_size']}_fold{a.fold}_seed{cfg['seed']}"
     # Weights & Biases, before the seed is set: whatever the logging does, it
     # cannot change a random number the training draws. The --out folder is
     # the group, so the four fold runs of one experiment sit together.
@@ -105,12 +108,50 @@ def main() -> None:
     # photographs. The generator seeds the shuffling, worker_init the
     # augmentation in each worker process.
     def loader(rows, augment):
-        ds = Photos([cache_path(cfg, "train", i) for i in rows["image_id"]], rows[TARGET],
-                    size=d["image_size"], augment=augment, max_shift=t["max_shift"])
+        paths = [cache_path(cfg, "train", i) for i in rows["image_id"]]
+        targets = targets_of(rows) if aux_cols and augment else rows[TARGET].to_numpy(np.float32)
+        pl = t.get("pseudo") or {}
+        if augment and pl.get("dir"):
+            # Pseudo-labelled test photographs (scripts/pseudo.py): for a fold
+            # run, the teacher of this fold only, which never saw its photographs.
+            pt = pd.read_csv(Path(pl["dir"]) / f"{'all' if a.fold == 'all' else 'fold' + str(a.fold)}.csv")
+            if pl.get("frac", 1.0) < 1.0:
+                pt = pt.sample(frac=pl["frac"], random_state=cfg["seed"])
+            paths += [cache_path(cfg, "test", i) for i in pt["image_id"]]
+            py = pt[TARGET].to_numpy(np.float32)
+            if np.ndim(targets) == 2:                     # auxiliary columns are unknown for test pages
+                py = np.column_stack([py, np.full((len(py), targets.shape[1] - 1), np.nan, np.float32)])
+            targets = np.concatenate([targets, py])
+            print(f"pseudo-labels: {len(pt)} test photographs from {pl['dir']}")
+        ds = make_dataset(cfg, paths, targets, augment=augment)
         g = torch.Generator().manual_seed(cfg["seed"])
-        return DataLoader(ds, batch_size=t["batch_size"], shuffle=augment, drop_last=augment,
+        return DataLoader(ds, batch_size=t["batch_size"] if augment else t.get("val_batch_size", t["batch_size"]),
+                          shuffle=augment, drop_last=augment,
                           num_workers=t["num_workers"], pin_memory=True, generator=g,
                           worker_init_fn=worker_init, persistent_workers=t["num_workers"] > 0)
+
+    # Optional auxiliary targets (training only, never model input): the font
+    # size of the page, the human rating and defect tags of Practical 2. Each
+    # is standardised on the training rows; a missing value (photographs
+    # nobody rated) is NaN and masked out of its loss.
+    aux_cfg = t.get("aux") or {}
+    targets_of = None
+    aux_cols, aux_w = [], []
+    if aux_cfg:
+        cons = pd.read_csv(Path(cfg["data"]["raw"]) / "train_consensus.csv").set_index("image_id")
+        df_aux = df.join(cons, on="image_id")
+        for key, w in aux_cfg.items():
+            cols = {"size_pt": ["size_pt"], "rating": ["mean_cal"],
+                    "defects": [c for c in cons.columns if c.startswith("defect_")]}[key]
+            aux_cols += cols
+            aux_w += [w / len(cols)] * len(cols)
+        A = df_aux[aux_cols].to_numpy(np.float32)
+        mu, sd = np.nanmean(A[tr.index], 0), np.nanstd(A[tr.index], 0) + 1e-6
+        df_aux[aux_cols] = (A - mu) / sd
+        targets_of = lambda rows: np.column_stack([rows[TARGET].to_numpy(np.float32),   # noqa: E731
+                                                   df_aux.loc[rows.index, aux_cols].to_numpy(np.float32)])
+        print(f"auxiliary targets: {aux_cols}")
+    aux_w_t = torch.tensor(aux_w, dtype=torch.float32)
 
     train_dl = loader(tr, augment=True)
     val_dl = loader(va, augment=False) if len(va) else None
@@ -122,46 +163,184 @@ def main() -> None:
     # checkpoint and predict.py applies exactly the same standardisation.
     dev = device()
     model = build_model(cfg, prior=float(tr[TARGET].mean()))
-    mean, std = pixel_stats(Photos([cache_path(cfg, "train", i) for i in tr["image_id"]],
-                                   size=d["image_size"]))
-    model.in_mean.fill_(mean)
-    model.in_std.fill_(std)
+    if cfg["model"].get("name", "smallcnn") == "smallcnn":
+        # A pretrained backbone brings the input statistics it was trained
+        # with (src/model.py); the network from scratch measures its own.
+        mean, std = pixel_stats(Photos([cache_path(cfg, "train", i) for i in tr["image_id"]],
+                                       size=d["image_size"]))
+        model.in_mean.fill_(mean)
+        model.in_std.fill_(std)
+    if aux_cols:
+        model.set_aux(len(aux_cols))
     model.to(dev)
+    aux_w_t = aux_w_t.to(dev)
+    if t.get("channels_last", False):
+        model = model.to(memory_format=torch.channels_last)
+    # Optional exponential moving average of the weights: the average of the
+    # last few hundred steps' weights, evaluated and saved instead of the raw
+    # last-step weights. A fixed decay, so the fold runs and the `all` run
+    # still do exactly the same thing.
+    ema_decay = float(t.get("ema", 0.0))
+    ema = copy.deepcopy(model).eval().requires_grad_(False) if ema_decay else None
+    loss_kind = t.get("loss", "mse")
+    rank_cfg = t.get("rank") or {}
+    rank_w = float(rank_cfg.get("weight", 0.0))
+    rank_kinds = rank_cfg.get("kinds", ["blur", "down", "noise", "dark"])
+    test_iter = None
+    if rank_w and rank_cfg.get("test_batch", 0):
+        from src.data import test_table
+
+        def forever(dl):
+            while True:
+                yield from dl
+        te = test_table(cfg)
+        test_ds = make_dataset(cfg, [cache_path(cfg, "test", i) for i in te["image_id"]], None, augment=True)
+        test_iter = forever(DataLoader(test_ds, batch_size=int(rank_cfg["test_batch"]), shuffle=True,
+                                       drop_last=True, num_workers=2, generator=torch.Generator().manual_seed(cfg["seed"] + 1),
+                                       worker_init_fn=worker_init, persistent_workers=True))
+    accum = int(t.get("accum", 1))
 
     # --- 5. Optimiser and schedule. AdamW with decoupled weight decay; the
     # scheduler is stepped after every batch, so `total` counts batches.
-    opt = torch.optim.AdamW(param_groups(model, t["weight_decay"]), lr=t["lr"])
-    total = t["epochs"] * len(train_dl)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: lr_at(s, total, t["warmup"]))
+    if hasattr(model, "backbone_parameters"):
+        groups = param_groups_lr(model, t["weight_decay"], t["lr"], t.get("backbone_lr", 1.0),
+                                 t.get("layer_decay"))
+    else:
+        groups = param_groups(model, t["weight_decay"])
+    total = t["epochs"] * (len(train_dl) // accum)
+    if t.get("optimizer", "adamw") == "muon":
+        # Muon for the backbone's weight matrices and conv kernels (src/muon.py),
+        # AdamW for everything else (biases, norms, embeddings, the head).
+        from src.muon import Muon
 
-    log = []
+        bb = {id(p) for p in model.backbone_parameters()}
+        stem = {id(p) for n, p in model.backbone.named_parameters()
+                if any(k in n for k in ("stem", "patch_embed", "pos_embed", "conv_stem"))}
+        mu = [p for p in model.parameters() if id(p) in bb and id(p) not in stem and p.ndim >= 2]
+        mu_ids = {id(p) for p in mu}
+        for g in groups:
+            g["params"] = [p for p in g["params"] if id(p) not in mu_ids]
+        groups = [g for g in groups if g["params"]]
+        opts = [torch.optim.AdamW(groups, lr=t["lr"]),
+                Muon(mu, lr=float(t.get("muon_lr", 0.02)), weight_decay=float(t.get("muon_wd", 0.0)))]
+    else:
+        opts = [torch.optim.AdamW(groups, lr=t["lr"])]
+    scheds = [torch.optim.lr_scheduler.LambdaLR(o, lambda s: lr_at(s, total, t["warmup"])) for o in opts]
+
+    class _All:
+        """Several optimisers (and their schedules) stepped as one."""
+        def __init__(self, items):
+            self.items = items
+
+        def step(self):
+            for o in self.items:
+                o.step()
+
+        def zero_grad(self, set_to_none=True):
+            for o in self.items:
+                o.zero_grad(set_to_none=set_to_none)
+
+        def get_last_lr(self):
+            return self.items[0].get_last_lr()
+    opt, sched = _All(opts), _All(scheds)
+
+    # Optional LP-FT (lecture 6; Kumar et al. 2022): first train only the new
+    # head(s) on the frozen backbone, so that the random head's large first
+    # gradients cannot distort the pretrained features; then fine-tune all.
+    lp_epochs = int(t.get("lp_epochs", 0))
+    if lp_epochs and hasattr(model, "backbone_parameters"):
+        bb = list(model.backbone_parameters())
+        for p in bb:
+            p.requires_grad_(False)
+        head_params = [p for p in model.parameters() if p.requires_grad]
+        lp_opt = torch.optim.AdamW(head_params, lr=float(t.get("lp_lr", 1e-3)), weight_decay=0.0)
+        model.train()
+        for lp_epoch in range(1, lp_epochs + 1):
+            lp_losses = []
+            for x, y in train_dl:
+                x, y = to_device(x, dev), y.to(dev, non_blocking=True)
+                y0 = y[:, 0] if y.ndim == 2 else y
+                with autocast(dev, t["amp"]):
+                    logit = model(x)
+                loss = loss_fn(logit, y0, loss_kind)
+                lp_opt.zero_grad(set_to_none=True)
+                loss.backward()
+                lp_opt.step()
+                lp_losses.append(float(((torch.sigmoid(logit.float()) - y0) ** 2).mean()))
+            print(f"  linear probe epoch {lp_epoch}  train_rmse {math.sqrt(np.mean(lp_losses)):.4f}", flush=True)
+        for p in bb:
+            p.requires_grad_(True)
+        if ema is not None:
+            ema.load_state_dict(model.state_dict())
+
+    log, n_steps = [], 0
     for epoch in range(1, t["epochs"] + 1):
         model.train()                               # BatchNorm uses batch statistics
         start, losses = time.time(), []
-        for x, y in train_dl:
-            x, y = x.to(dev, non_blocking=True), y.to(dev, non_blocking=True)
+        opt.zero_grad(set_to_none=True)
+        for it, (x, y) in enumerate(train_dl, 1):
+            x, y = to_device(x, dev), y.to(dev, non_blocking=True)
+            if t.get("channels_last", False):
+                x = x.contiguous(memory_format=torch.channels_last)
             # The forward pass in bfloat16 where the GPU supports it (faster,
             # half the memory); the loss in full precision.
+            ya = None
+            if aux_cols:
+                y, ya = y[:, 0], y[:, 1:]
             with autocast(dev, t["amp"]):
-                logit = model(x)
-            # MSE on the sigmoid of the logit (src/loss.py): the prediction
-            # stays in [0, 1] like the label, the loss is the square of the metric.
-            loss = loss_fn(logit, y)
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
+                out = model(x, with_aux=True) if aux_cols else model(x)
+            logit, aux_out = out if aux_cols else (out, None)
+            # The loss of src/loss.py: MSE on the sigmoid of the logit by
+            # default, so the prediction stays in [0, 1] like the label.
+            loss = loss_fn(logit, y, loss_kind)
+            if aux_cols:
+                m = torch.isfinite(ya)
+                err = torch.where(m, aux_out.float() - torch.nan_to_num(ya), torch.zeros_like(ya)) ** 2
+                per = err.sum(0) / m.sum(0).clamp(min=1)
+                loss = loss + (aux_w_t * per).sum()
+            if rank_w:
+                # Ranking on synthetic degradations (src/degrade.py): a copy
+                # with extra blur, lower resolution, noise or darkness must
+                # not score above the original; on training pages and, if
+                # configured, on unlabelled test pages too.
+                n = max(1, int(len(logit) * rank_cfg.get("frac", 0.5)))
+                with autocast(dev, t["amp"]):
+                    ld = model(degrade(x[:n], rank_kinds))
+                r = ranking_loss(torch.sigmoid(logit[:n].float()), torch.sigmoid(ld.float()))
+                if test_iter is not None:
+                    tx = to_device(next(test_iter)[0], dev)
+                    with autocast(dev, t["amp"]):
+                        lt = model(torch.cat([tx, degrade(tx, rank_kinds)]))
+                    lt = torch.sigmoid(lt.float())
+                    r = r + ranking_loss(lt[:len(tx)], lt[len(tx):])
+                loss = loss + rank_w * r
+            (loss / accum).backward()
+            losses.append(float(((torch.sigmoid(logit.float()) - y) ** 2).mean()))
+            if it % accum:
+                continue
             # Clipping the gradient norm at 1 stops a single bad batch from
             # making a huge step; in a normal step it does nothing.
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             sched.step()
-            losses.append(loss.item())
+            opt.zero_grad(set_to_none=True)
+            if ema is not None:
+                n_steps += 1
+                # warm-up of the decay (as in timm): early on the average
+                # follows the weights closely, instead of remembering the init
+                dk = min(ema_decay, (1 + n_steps) / (10 + n_steps))
+                with torch.no_grad():
+                    for pe, pm in zip(ema.parameters(), model.parameters(), strict=True):
+                        pe.lerp_(pm, 1.0 - dk)
+                    for be, bm in zip(ema.buffers(), model.buffers(), strict=True):
+                        be.copy_(bm)
         # train_rmse is measured on augmented photographs while the weights were
         # still changing, so it is only a rough guide; val_rmse (fold runs) is
         # computed after the epoch on every photograph of the held-out fold.
         row = {"epoch": epoch, "train_rmse": math.sqrt(np.mean(losses)),
                "seconds": round(time.time() - start)}
         if val_dl is not None:
-            row["val_rmse"] = rmse(va[TARGET], predict(model, val_dl, t["amp"]))
+            row["val_rmse"] = rmse(va[TARGET], predict(ema or model, val_dl, t["amp"]))
         log.append(row)
         tracking.log({**row, "lr": sched.get_last_lr()[0]})
         print("  " + "  ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}"
@@ -174,7 +353,8 @@ def main() -> None:
     # network and image size from the checkpoint alone.
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    torch.save({"config": cfg, "state_dict": model.state_dict(), "fold": a.fold},
+    final = ema or model
+    torch.save({"config": cfg, "state_dict": final.state_dict(), "fold": a.fold},
                out / f"{name}.pt")
     pd.DataFrame(log).to_csv(out / f"{name}_log.csv", index=False)
     summary = {}
@@ -182,7 +362,7 @@ def main() -> None:
         # One row per validation photograph: label, prediction and the columns
         # you need for error analysis. Pool the four folds' files for the
         # out-of-fold RMSE in EXPERIMENTS.md.
-        p = predict(model, val_dl, t["amp"])
+        p = predict(final, val_dl, t["amp"])
         res = va[["image_id", TARGET, "eval_ok", "family"]].assign(pred=p)
         res.to_csv(out / f"{name}_val.csv", index=False)
         # The reported score leaves out the 47 photographs with eval_ok = 0,

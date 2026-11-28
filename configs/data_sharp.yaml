@@ -1,0 +1,11 @@
+# Only for `python -m src.prepare --config configs/data_sharp.yaml`: the three-channel sharpness
+# pages (grey, Laplacian energy, gradient energy, measured at native resolution; src/data.py),
+# computed from the native grey cache and stored at 1024 px on the long side.
+seed: 42
+data:
+  raw: data/raw
+  work: data/work/sharp
+  source_work: data/work/native
+  cache_size: 1024
+  cache_format: npy
+  cache_kind: sharp

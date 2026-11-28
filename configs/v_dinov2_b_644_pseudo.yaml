@@ -1,0 +1,40 @@
+# Row 17's pseudo-labels with DINOv2 ViT-B/14: a student of another family, for the ensemble.
+#   bash scripts/run_folds.sh configs/v_dinov2_b_644_pseudo.yaml models/v_dinov2_b_644_pseudo
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 644
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: vit_base_patch14_reg4_dinov2.lvd142m   # timm, Apache-2.0
+  timm_kwargs:
+    img_size: 644
+  grad_checkpointing: true
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 3.0e-5
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  pseudo:
+    dir: data/work/pseudo/mean6    # as row 17
+
+wandb:
+  project: snap-or-retake

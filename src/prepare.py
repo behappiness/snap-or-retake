@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from src.config import load_config
-from src.data import cache_path, resize_photo, test_table, train_table
+from src.data import cache_path, grey_photo, resize_photo, sharp_photo, test_table, train_table
 
 
 def main() -> None:
@@ -35,8 +35,15 @@ def main() -> None:
         print(f"{split}: {len(df)} photographs, {len(todo)} to resize")
         jobs += todo
 
+    if cfg["data"].get("source_work"):            # derived cache: computed from another cache's .npy
+        src_cfg = {"data": {**cfg["data"], "work": cfg["data"]["source_work"], "cache_size": 2048,
+                            "cache_format": "npy"}}
+        jobs = [(cache_path(src_cfg, sp, Path(dst).stem), dst, sz)
+                for _, dst, sz in jobs for sp in [Path(dst).parent.name.split("_")[0]]]
+    write = {"npy": grey_photo, "sharp": sharp_photo}.get(cfg["data"].get("cache_kind", "npy")) \
+        if cfg["data"].get("cache_format", "jpg") == "npy" else resize_photo
     with ThreadPoolExecutor(a.workers) as ex:
-        for n, _ in enumerate(ex.map(lambda j: resize_photo(*j), jobs), 1):
+        for n, _ in enumerate(ex.map(lambda j: write(*j), jobs), 1):
             if n % 250 == 0:
                 print(f"  {n}/{len(jobs)}", flush=True)
     print(f"done: {Path(cfg['data']['work'])}")

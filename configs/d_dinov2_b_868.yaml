@@ -1,0 +1,40 @@
+# Step 5 (DINOv2 student) at 868 px (62 x 62 patches instead of 46 x 46), 8 epochs (row 22: 8 epochs equal 12).
+#   bash scripts/run_folds.sh configs/d_dinov2_b_868.yaml models/d_dinov2_b_868
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 868
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: vit_base_patch14_reg4_dinov2.lvd142m   # timm, Apache-2.0
+  timm_kwargs:
+    img_size: 868
+  grad_checkpointing: true
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 8
+  batch_size: 16
+  lr: 3.0e-5
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  pseudo:
+    dir: data/work/pseudo/mean6    # as row 17
+
+wandb:
+  project: snap-or-retake

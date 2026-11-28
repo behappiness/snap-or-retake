@@ -1,0 +1,42 @@
+# Variant of row 11: the ranking loss on degradations of training pages AND of unlabelled test pages
+# (8 test pages per step; no test label is used, only "degraded <= original"; src/degrade.py).
+#   bash scripts/run_folds.sh configs/v_convnext_t_768_ranktest.yaml models/v_convnext_t_768_ranktest
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 768
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+  grad_checkpointing: true       # 40 pages per step (16 + 8 degraded + 8 test + 8 degraded test)
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  rank:
+    weight: 1.0
+    frac: 0.5                    # half of each batch gets a degraded copy
+    kinds: [blur, down, noise, dark]
+    test_batch: 8                # unlabelled test pages per step, original and degraded
+
+wandb:
+  project: snap-or-retake

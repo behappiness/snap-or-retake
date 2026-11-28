@@ -33,3 +33,38 @@ def param_groups(model: torch.nn.Module, weight_decay: float) -> list[dict]:
     no_decay = [p for p in model.parameters() if p.ndim <= 1]
     return [{"params": decay, "weight_decay": weight_decay},
             {"params": no_decay, "weight_decay": 0.0}]
+
+
+def param_groups_lr(model: torch.nn.Module, weight_decay: float, lr: float,
+                    backbone_lr: float = 1.0, layer_decay: float | None = None) -> list[dict]:
+    """As param_groups, with the pretrained backbone at lr x backbone_lr and the rest at lr.
+
+    With `layer_decay` (BEiT, Bao et al. 2022; the usual recipe for fine-tuning
+    a ViT) the backbone's layers get geometrically smaller learning rates
+    towards the input: the top block lr x backbone_lr, the one below it
+    x layer_decay, and so on down to the patch embedding. Low layers hold
+    general features that a small dataset should change least. The layers
+    are timm's own grouping of the model (`group_matcher`).
+    """
+    out = []
+    bb = {id(p) for p in model.backbone_parameters()} if hasattr(model, "backbone_parameters") else set()
+    if layer_decay and bb:
+        from timm.optim import param_groups_layer_decay
+        nwd = model.backbone.no_weight_decay() if hasattr(model.backbone, "no_weight_decay") else ()
+        for g in param_groups_layer_decay(model.backbone, weight_decay, nwd, layer_decay=layer_decay):
+            ps = [p for p in g["params"] if p.requires_grad]
+            if ps:
+                out.append({"params": ps, "weight_decay": g["weight_decay"],
+                            "lr": lr * backbone_lr * g["lr_scale"]})
+        bb_done, bb = bb, set()
+    else:
+        bb_done = set()
+    groups = {}
+    for p in model.parameters():
+        if not p.requires_grad or id(p) in bb_done:
+            continue
+        key = (id(p) in bb, p.ndim > 1)
+        groups.setdefault(key, []).append(p)
+    return out + [{"params": ps, "weight_decay": weight_decay if decay else 0.0,
+                   "lr": lr * (backbone_lr if is_bb else 1.0)}
+                  for (is_bb, decay), ps in groups.items()]

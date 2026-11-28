@@ -1,0 +1,42 @@
+# Variant of row 6: a global 768 px view plus 8 native-resolution 384 px text tiles,
+# one shared ConvNeXt-T, gated attention pooling over the tiles (src/model.py, TiledRegressor).
+#   bash scripts/run_folds.sh configs/v_convnext_t_tiles.yaml models/v_convnext_t_tiles
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/native         # lossless grey copies at the photograph's own resolution
+  cache_size: 2048
+  cache_format: npy
+  image_size: 768                # the global view
+  tiles:
+    size: 384                    # native pixels, never resized
+    k: 8                         # the most text-rich windows of a non-overlapping grid
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  drop_path: 0.1
+  pretrained: true
+  pool: avg
+  dropout: 0.0
+  grad_checkpointing: true
+
+train:
+  epochs: 12
+  batch_size: 8
+  accum: 2                       # two batches of 8 per optimiser step: the same 16 photographs per step
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+
+wandb:
+  project: snap-or-retake

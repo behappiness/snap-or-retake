@@ -1,0 +1,43 @@
+# Row 30 with colour input and hue / saturation jitter (src/data.py, colour_jitter): the test photos lie on new tables and under new white balances.
+#   bash scripts/run_folds.sh configs/d_dinov2_ld_rgbj.yaml models/d_dinov2_ld_rgbj
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 644
+  channels: 3                    # RGB from the colour JPEG cache
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: vit_base_patch14_reg4_dinov2.lvd142m   # timm, Apache-2.0
+  timm_kwargs:
+    img_size: 644
+  grad_checkpointing: true
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 5.0e-5
+  layer_decay: 0.75
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  colour_jitter: {hue: 20, sat: 0.3}   # degrees of hue, relative saturation
+  pseudo:
+    dir: data/work/pseudo/mean6    # as row 17
+
+wandb:
+  project: snap-or-retake

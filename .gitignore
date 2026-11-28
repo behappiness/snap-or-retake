@@ -53,3 +53,7 @@ kaggle.json
 
 # Weights & Biases local run directory
 wandb/
+
+# Run logs, scratch analyses and contact sheets of the photographs: never in git
+logs/
+cfg.json

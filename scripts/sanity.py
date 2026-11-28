@@ -34,7 +34,7 @@ import numpy as np
 import torch
 
 from src.config import autocast, device, load_config, seed_everything
-from src.data import TARGET, Photos, cache_path, train_table
+from src.data import TARGET, cache_path, make_dataset, train_table
 from src.loss import loss_fn, to_prediction
 from src.model import build_model
 
@@ -46,20 +46,22 @@ def one_batch(cfg: dict, n: int) -> tuple[torch.Tensor, torch.Tensor, float]:
     paths = [cache_path(cfg, "train", i) for i in rows["image_id"]]
     if not paths[0].exists():
         sys.exit(f"{paths[0]} is missing: run python -m src.prepare first")
-    ds = Photos(paths, rows[TARGET], size=cfg["data"]["image_size"])
+    ds = make_dataset(cfg, paths, rows[TARGET])
     x, y = zip(*(ds[i] for i in range(n)), strict=True)
-    return torch.stack(x), torch.stack(y), float(df[TARGET].mean())
+    x = tuple(torch.stack(v) for v in zip(*x)) if isinstance(x[0], tuple) else torch.stack(x)
+    return x, torch.stack(y), float(df[TARGET].mean())
 
 
 def fresh(cfg: dict, prior: float, x: torch.Tensor, dev: torch.device) -> torch.nn.Module:
     """A new network as train.py builds it: output bias at the training mean, input standardised."""
     model = build_model(cfg, prior=prior)
-    model.in_mean.fill_(float(x.mean()))
-    model.in_std.fill_(float(x.std()))
+    if cfg["model"].get("name", "smallcnn") == "smallcnn":    # a pretrained backbone keeps its own
+        model.in_mean.fill_(float(x.mean()))
+        model.in_std.fill_(float(x.std()))
     return model.to(dev)
 
 
-def train_steps(model, x, y, steps: int, lr: float, amp: bool, dev) -> list[float]:
+def train_steps(model, x, y, steps: int, lr: float, amp: bool, dev, kind: str = "mse") -> list[float]:
     """Train on this one batch only: AdamW, no weight decay, no schedule; the loss before every step."""
     model.train()
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0)
@@ -67,7 +69,7 @@ def train_steps(model, x, y, steps: int, lr: float, amp: bool, dev) -> list[floa
     for _ in range(steps):
         with autocast(dev, amp):
             logit = model(x)
-        loss = loss_fn(logit, y)
+        loss = loss_fn(logit, y, kind)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()
@@ -88,7 +90,8 @@ def main() -> None:
     dev = device()
     seed_everything(cfg["seed"])
     x, y, prior = one_batch(cfg, a.n)
-    x, y = x.to(dev), y.to(dev)
+    from src.evaluate import to_device
+    x, y = to_device(x, dev), y.to(dev)
     print(f"{a.n} photographs at {cfg['data']['image_size']} px, on {dev.type}")
     failed = []
 
@@ -108,14 +111,14 @@ def main() -> None:
 
     # 2. The loss before training against the loss of predicting the training mean.
     with torch.no_grad():
-        untrained = float(loss_fn(out, y))
+        untrained = float(loss_fn(out, y, "mse"))
     constant = float(((y - prior) ** 2).mean())
     report(untrained <= 1.25 * constant + 1e-4, "the loss before training",
            f"{untrained:.4f}, the training mean scores {constant:.4f} (should be close)")
 
     # 3. Overfit one batch.
     start = time.time()
-    losses = train_steps(model, x, y, a.steps, a.lr, amp, dev)
+    losses = train_steps(model, x, y, a.steps, a.lr, amp, dev, cfg["train"].get("loss", "mse"))
     report(losses[-1] < 1e-3, "overfit one batch",
            f"loss {losses[0]:.4f} -> {losses[-1]:.5f} in {a.steps} steps, {time.time() - start:.0f} s "
            f"(should end below 0.001)")
