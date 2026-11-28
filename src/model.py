@@ -10,15 +10,49 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+from torchvision import models
+
+# lab 6: the statistics the ImageNet networks were trained with, per RGB channel
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
-def conv_block(c_in: int, c_out: int, stride: int = 1, kernel: int = 3) -> nn.Sequential:
-    """Convolution, BatchNorm, ReLU. No bias in the convolution: the norm would subtract it again."""
+def make_norm(kind: str, channels: int) -> nn.Module:
+    """BatchNorm, or GroupNorm (lab 4, extra E3): per image, so it does not care about the batch."""
+    if kind == "group":
+        return nn.GroupNorm(min(8, channels), channels)
+    return nn.BatchNorm2d(channels)
+
+
+def conv_block(c_in: int, c_out: int, stride: int = 1, kernel: int = 3, norm: str = "batch") -> nn.Sequential:
+    """Convolution, norm, ReLU. No bias in the convolution: the norm would subtract it again."""
     return nn.Sequential(
         nn.Conv2d(c_in, c_out, kernel, stride=stride, padding=kernel // 2, bias=False),
-        nn.BatchNorm2d(c_out),
+        make_norm(norm, c_out),
         nn.ReLU(inplace=True),
     )
+
+
+class ResBlock(nn.Module):
+    """Lab 4, TASK star: a pre-norm residual block that keeps the shape of its input.
+
+    out = x + conv2(relu(norm2(conv1(relu(norm1(x))))))
+
+    Normalisation and activation come before each convolution, so the identity
+    path carries nothing but additions. The last convolution starts at zero,
+    so the untrained block is the identity.
+    """
+
+    def __init__(self, channels: int, norm: str = "batch"):
+        super().__init__()
+        self.norm1, self.norm2 = make_norm(norm, channels), make_norm(norm, channels)
+        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv2.zero_init = True
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.conv1(torch.relu(self.norm1(x)))
+        return x + self.conv2(torch.relu(self.norm2(h)))
 
 
 class SmallCNN(nn.Module):
@@ -37,11 +71,22 @@ class SmallCNN(nn.Module):
     """
 
     def __init__(self, widths=(8, 16, 32, 64), stem_stride: int = 4, stem_kernel: int = 7,
-                 dropout: float = 0.0, prior: float = 0.5):
+                 dropout: float = 0.0, prior: float = 0.5, norm: str = "batch", block: str = "plain"):
         super().__init__()
-        layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel)]
-        for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
-            layers += [conv_block(c_in, c_out), nn.MaxPool2d(2)]
+        if block == "res":
+            # lab 4, extra E3 (resnet_small): the same layout with a residual block
+            # in every stage; a strided conv_block halves the resolution instead
+            # of the max pool, and a final norm + ReLU, since a pre-norm block
+            # leaves its output unnormalised.
+            layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm),
+                      ResBlock(widths[0], norm)]
+            for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+                layers += [conv_block(c_in, c_out, stride=2, norm=norm), ResBlock(c_out, norm)]
+            layers += [make_norm(norm, widths[-1]), nn.ReLU(inplace=True)]
+        else:
+            layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm)]
+            for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+                layers += [conv_block(c_in, c_out, norm=norm), nn.MaxPool2d(2)]
         self.features = nn.Sequential(*layers)
         self.drop = nn.Dropout(dropout)
         self.head = nn.Linear(2 * widths[-1], 1)
@@ -53,7 +98,10 @@ class SmallCNN(nn.Module):
         # predicts the training mean instead of 0.5.
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
+                if getattr(m, "zero_init", False):
+                    nn.init.zeros_(m.weight)            # a residual branch starts as nothing
+                else:
+                    nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
         p = min(max(float(prior), 1e-3), 1 - 1e-3)
         nn.init.normal_(self.head.weight, std=1e-3)
         nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
@@ -176,6 +224,86 @@ class TiledRegressor(TimmRegressor):
         return self.drop(torch.cat([fg, (a * ft).sum(1)], dim=1))
 
 
+class MLP(nn.Module):
+    """Lab 3's first network: the raw grey pixels of a small letterboxed photograph, flattened.
+
+    One Linear + ReLU + Dropout block per hidden width, then one logit; the
+    head starts at the training mean as in SmallCNN. It sees every pixel
+    position as a separate input, so a detector it learns in one place is
+    useless in another: the measured reason for convolution (lab 4).
+    """
+
+    def __init__(self, image_size: int = 64, hidden=(256, 64), dropout: float = 0.0, prior: float = 0.5):
+        super().__init__()
+        layers, d = [nn.Flatten()], image_size * image_size
+        for h in hidden:
+            layers += [nn.Linear(d, h), nn.ReLU(inplace=True), nn.Dropout(dropout)]
+            d = h
+        self.features = nn.Sequential(*layers)
+        self.head = nn.Linear(d, 1)
+        self.register_buffer("in_mean", torch.tensor(0.5))
+        self.register_buffer("in_std", torch.tensor(0.25))
+        p = min(max(float(prior), 1e-3), 1 - 1e-3)
+        nn.init.normal_(self.head.weight, std=1e-3)
+        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.head(self.features((x - self.in_mean) / self.in_std)).squeeze(1)
+
+
+def split_backbone(arch: str, pretrained: bool) -> tuple[nn.Module, nn.Module, int]:
+    """A torchvision ImageNet network cut in two: the trunk, the last stage, and that stage's width."""
+    net = getattr(models, arch)(weights="DEFAULT" if pretrained else None)   # None: random weights
+    if arch.startswith("resnet"):
+        trunk = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool,
+                              net.layer1, net.layer2, net.layer3)
+        return trunk, net.layer4, net.fc.in_features
+    if arch.startswith(("efficientnet", "convnext")):            # lab 6, extra E3
+        return net.features[:6], net.features[6:], net.classifier[-1].in_features
+    raise ValueError(f"unknown backbone {arch!r}")
+
+
+class PretrainedCNN(nn.Module):
+    """An ImageNet network with its classifier replaced by lab 4's head: one logit."""
+
+    def __init__(self, arch: str = "resnet18", pretrained: bool = True, freeze: str = "none",
+                 dropout: float = 0.0, prior: float = 0.5):
+        super().__init__()
+        self.trunk, self.tail, width = split_backbone(arch, pretrained)
+        self.drop = nn.Dropout(dropout)
+        self.head = nn.Linear(2 * width, 1)                     # [mean | max] of `width` channels in, one logit out
+        self.register_buffer("rgb_mean", torch.tensor(IMAGENET_MEAN).view(1, 3, 1, 1))
+        self.register_buffer("rgb_std", torch.tensor(IMAGENET_STD).view(1, 3, 1, 1))
+
+        # the head starts as SmallCNN's does: the untrained network predicts the training mean
+        p = min(max(float(prior), 1e-3), 1 - 1e-3)
+        nn.init.normal_(self.head.weight, std=1e-3)
+        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+
+        # TASK 2a: the parts that do not learn
+        self.frozen = {"none": [], "trunk": [self.trunk],
+                       "backbone": [self.trunk, self.tail]}[freeze]
+        for part in self.frozen:
+            part.requires_grad_(False)                          # no gradient: the optimiser never changes it
+
+    def backbone_parameters(self):
+        """The pretrained part (trunk and tail): src/optim.param_groups_lr gives it lr x backbone_lr."""
+        return [p for part in (self.trunk, self.tail) for p in part.parameters()]
+
+    def train(self, mode: bool = True) -> "PretrainedCNN":
+        super().train(mode)
+        for part in self.frozen:          # frozen BatchNorm keeps ImageNet's statistics
+            part.eval()
+        return self
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (N, 1, H, W) grey photographs in [0, 1], as Photos returns them
+        x = (x.expand(-1, 3, -1, -1) - self.rgb_mean) / self.rgb_std   # three channels, standardised like ImageNet
+        f = self.tail(self.trunk(x))
+        f = torch.cat([f.mean((2, 3)), f.amax((2, 3))], dim=1)          # mean and max over the positions
+        return self.head(self.drop(f)).squeeze(1)
+
+
 def build_model(cfg: dict, prior: float = 0.5, pretrained: bool | None = None) -> nn.Module:
     m = cfg["model"]
     name = m.get("name", "smallcnn")
@@ -185,7 +313,13 @@ def build_model(cfg: dict, prior: float = 0.5, pretrained: bool | None = None) -
                               grad_checkpointing=m.get("grad_checkpointing", False),
                               drop_path=m.get("drop_path", 0.0), timm_kwargs=m.get("timm_kwargs"))
     if name == "smallcnn":
-        return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior)
+        return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior,
+                        norm=m.get("norm", "batch"), block=m.get("block", "plain"))
+    if name == "mlp":                               # lab 3
+        return MLP(cfg["data"]["image_size"], m.get("hidden", (256, 64)), m.get("dropout", 0.0), prior)
+    if "." not in name and hasattr(models, name):    # lab 6: a torchvision network (timm names carry a tag)
+        return PretrainedCNN(name, pretrained=(m.get("pretrained", True) if pretrained is None else pretrained),
+                             freeze=m.get("freeze", "none"), dropout=m.get("dropout", 0.0), prior=prior)
     return TimmRegressor(name, pretrained=m.get("pretrained", True) if pretrained is None else pretrained,
                          pool=m.get("pool", "avg"), dropout=m.get("dropout", 0.0), prior=prior,
                          grad_checkpointing=m.get("grad_checkpointing", False),

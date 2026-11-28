@@ -21,18 +21,30 @@ def lr_at(step: int, total: int, warmup: float) -> float:
     return 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w)))
 
 
-def param_groups(model: torch.nn.Module, weight_decay: float) -> list[dict]:
+def param_groups(model: torch.nn.Module, weight_decay: float, lr: float | None = None,
+                 backbone_lr: float = 1.0) -> list[dict]:
     """Weight decay on the convolution and linear weights only, not on biases and norms (lab 4).
 
     Tensors with more than one dimension are convolution kernels and linear
-    weight matrices; the one-dimensional ones are biases and the BatchNorm
-    scales and shifts. Pulling those towards zero would only fight the
+    weight matrices; the one-dimensional ones are biases and the norm scales
+    and shifts. Pulling those towards zero would only fight the
     normalisation, so they get no decay.
+
+    With `lr` (lab 6, TASK 2b): the head (parameters named head.*) learns at
+    lr and everything else at lr x backbone_lr; frozen parameters are left out.
     """
-    decay = [p for p in model.parameters() if p.ndim > 1]
-    no_decay = [p for p in model.parameters() if p.ndim <= 1]
-    return [{"params": decay, "weight_decay": weight_decay},
-            {"params": no_decay, "weight_decay": 0.0}]
+    if lr is None:
+        ps = [p for p in model.parameters() if p.requires_grad]
+        return [{"params": [p for p in ps if p.ndim > 1], "weight_decay": weight_decay},
+                {"params": [p for p in ps if p.ndim <= 1], "weight_decay": 0.0}]
+    groups = []
+    for is_head in (False, True):
+        ps = [p for n, p in model.named_parameters()
+              if p.requires_grad and n.startswith("head.") == is_head]
+        rate = lr if is_head else lr * backbone_lr
+        groups += [{"params": [p for p in ps if p.ndim > 1], "weight_decay": weight_decay, "lr": rate},
+                   {"params": [p for p in ps if p.ndim <= 1], "weight_decay": 0.0, "lr": rate}]
+    return [g for g in groups if g["params"]]
 
 
 def param_groups_lr(model: torch.nn.Module, weight_decay: float, lr: float,

@@ -36,6 +36,13 @@ def assign_folds(df: pd.DataFrame, column: str, n_folds: int) -> np.ndarray:
     far, which keeps the folds close in size. Deterministic: the same table
     gives the same folds on every machine.
     """
+    if column == "random":
+        # lab 3 / lab 5: photographs dealt at random, ignoring pages and
+        # photographers; only to measure how much such a split flatters.
+        order = np.random.default_rng(0).permutation(len(df))
+        folds = np.empty(len(df), int)
+        folds[order] = np.arange(len(df)) % n_folds
+        return folds
     sizes = df[column].value_counts().sort_index()
     order = sorted(sizes.index, key=lambda u: (-sizes[u], u))
     load, fold_of = [0] * n_folds, {}
@@ -122,6 +129,38 @@ def sharpness_page(path: Path) -> np.ndarray:
 
 
 def letterbox(path: Path, size: int, channels: int = 1, mode: str = "plain") -> np.ndarray:
+    """The photograph, letterboxed: from a prebuilt table if scripts/build_tables.py wrote one."""
+    path = Path(path)
+    if channels == 1 and mode == "plain" and path.suffix == ".jpg":
+        tab = _table(path.parent, size)
+        if tab is not None and path.stem in tab[1]:
+            return np.array(tab[0][tab[1][path.stem]])   # the same pixels, decoded once
+    return _letterbox(path, size, channels, mode)
+
+
+_TABLES: dict = {}
+
+
+def _table(folder: Path, size: int):
+    """The letterboxed photographs of one cache folder at one size, if scripts/build_tables.py wrote them.
+
+    One uint8 array per folder and size, memory-mapped: every DataLoader
+    worker of every run reads the same pages of the file from the OS cache
+    instead of decoding a JPEG per photograph per epoch. With small networks
+    that decoding, not the GPU, was the bottleneck.
+    """
+    key = (str(folder), size)
+    if key not in _TABLES:
+        f = folder.parent / f"{folder.name}_lb{size}.npy"
+        ids = folder.parent / f"{folder.name}_lb{size}_ids.npy"
+        try:
+            _TABLES[key] = (np.load(f, mmap_mode="r"), {str(i): n for n, i in enumerate(np.load(ids))})
+        except (OSError, ValueError):                # no table (or an unreadable one): decode as before
+            _TABLES[key] = None
+    return _TABLES[key]
+
+
+def _letterbox(path: Path, size: int, channels: int = 1, mode: str = "plain") -> np.ndarray:
     """The photograph as grey uint8 (size, size): long side scaled to `size`, centred on mid-grey.
 
     Area averaging when shrinking, so that fine blur survives the resize as
@@ -164,8 +203,14 @@ class Photos(Dataset):
     """
 
     def __init__(self, paths, targets=None, size: int = 768, augment: bool = False,
-                 max_shift: int = 16, channels: int = 1, mode: str = "plain", jitter: dict | None = None):
+                 max_shift: int = 16, channels: int = 1, mode: str = "plain", jitter: dict | None = None,
+                 kind: str = "safe"):
         self.paths = list(paths)
+        # lab 4, extra E1: "safe" (mirror and shift), "none", and two that change
+        # what the label measures, on top of the safe ones, to measure the damage:
+        # "jitter" (contrast x [0.6, 1.4], brightness +- 0.4 of the grey range's
+        # spread) and "blur" (Gaussian, sigma 0.5-2 px, on half the photographs).
+        self.kind = kind
         self.jitter = jitter or {}
         self.channels, self.mode = channels, mode
         self.targets = None if targets is None else np.asarray(targets, np.float32)
@@ -178,7 +223,12 @@ class Photos(Dataset):
         x = letterbox(self.paths[i], self.size, self.channels, self.mode)
         if self.augment and self.jitter and x.ndim == 3:
             x = colour_jitter(x, self.jitter.get("hue", 0), self.jitter.get("sat", 0))
-        if self.augment:
+        if self.augment and self.kind == "jitter":
+            c, b = np.random.uniform(0.6, 1.4), np.random.uniform(-0.4, 0.4) * 64
+            x = np.clip((x.astype(np.float32) - 128) * c + 128 + b, 0, 255).astype(np.uint8)
+        if self.augment and self.kind == "blur" and np.random.rand() < 0.5:
+            x = cv2.GaussianBlur(x, (0, 0), np.random.uniform(0.5, 2.0))
+        if self.augment and self.kind != "none":
             if np.random.rand() < 0.5:
                 x = x[:, ::-1]
             s = self.max_shift
@@ -301,4 +351,4 @@ def make_dataset(cfg: dict, paths, targets=None, augment: bool = False):
                            augment=augment, max_shift=t.get("max_shift", 0))
     return Photos(paths, targets, size=d["image_size"], augment=augment,
                   max_shift=t.get("max_shift", 0), channels=d.get("channels", 1),
-                  mode=d.get("input", "plain"), jitter=t.get("colour_jitter"))
+                  mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"))
