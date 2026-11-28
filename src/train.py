@@ -96,7 +96,20 @@ def main() -> None:
     else:
         k = int(a.fold)
         tr, va = df[df["fold"] != k], df[df["fold"] == k]
-    print(f"{name}: {len(tr)} training photographs, {len(va)} validation")
+    # Lab 3 / lab 4 homework, early stopping done honestly: the epoch is chosen
+    # on an inner hold-out carved out of the TRAINING folds (whole `group`
+    # units: no page or photographer on both sides), never on the fold we report.
+    select = t.get("select", "last")
+    inner = df.iloc[:0]
+    if select == "inner":
+        sub = assign_folds(tr, "group", 6)
+        inner, tr = tr[sub == 0], tr[sub != 0]
+    # Lab 4, extra E3, the fifth check: trained on permuted labels a network can
+    # only memorise, so its validation score must stay at the constant's.
+    if t.get("shuffle_labels"):
+        tr = tr.assign(**{TARGET: np.random.default_rng(cfg["seed"]).permutation(tr[TARGET].to_numpy())})
+    print(f"{name}: {len(tr)} training photographs, {len(va)} validation"
+          + (f", {len(inner)} inner (epoch selection)" if len(inner) else ""))
 
     # --- 3. Data loaders. They read the 1024 px copies written by prepare.py
     # (run it first) and letterbox them to image_size grey squares. Only the
@@ -106,7 +119,8 @@ def main() -> None:
     # augmentation in each worker process.
     def loader(rows, augment):
         ds = Photos([cache_path(cfg, "train", i) for i in rows["image_id"]], rows[TARGET],
-                    size=d["image_size"], augment=augment, max_shift=t["max_shift"])
+                    size=d["image_size"], augment=augment, max_shift=t["max_shift"],
+                    kind=t.get("augment", "safe"))
         g = torch.Generator().manual_seed(cfg["seed"])
         return DataLoader(ds, batch_size=t["batch_size"], shuffle=augment, drop_last=augment,
                           num_workers=t["num_workers"], pin_memory=True, generator=g,
@@ -114,6 +128,7 @@ def main() -> None:
 
     train_dl = loader(tr, augment=True)
     val_dl = loader(va, augment=False) if len(va) else None
+    inner_dl = loader(inner, augment=False) if len(inner) else None
 
     # --- 4. The network. `prior` sets the output bias so that the untrained
     # network already predicts the training mean. The input statistics are
@@ -136,7 +151,7 @@ def main() -> None:
     total = t["epochs"] * len(train_dl)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: lr_at(s, total, t["warmup"]))
 
-    log = []
+    log, best = [], (math.inf, None, 0)              # (score, weights, epoch) for `select`
     for epoch in range(1, t["epochs"] + 1):
         model.train()                               # BatchNorm uses batch statistics
         start, losses = time.time(), []
@@ -164,6 +179,11 @@ def main() -> None:
                "seconds": round(time.time() - start)}
         if val_dl is not None:
             row["val_rmse"] = rmse(va[TARGET], predict(model, val_dl, t["amp"]))
+        if inner_dl is not None:
+            row["inner_rmse"] = rmse(inner[TARGET], predict(model, inner_dl, t["amp"]))
+        score = {"inner": row.get("inner_rmse"), "best": row.get("val_rmse")}.get(select)
+        if score is not None and score < best[0]:
+            best = (score, {k: v.detach().clone() for k, v in model.state_dict().items()}, epoch)
         log.append(row)
         tracking.log({**row, "lr": sched.get_last_lr()[0]})
         print("  " + "  ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}"
@@ -174,6 +194,12 @@ def main() -> None:
     # report would flatter the score, and the `all` run has no fold to pick on.
     # The config goes into the checkpoint, so predict.py rebuilds the same
     # network and image size from the checkpoint alone.
+    if best[1] is not None:
+        # select: inner keeps the epoch the inner hold-out liked best (honest);
+        # select: best keeps the one the reported fold liked best (peeking,
+        # lab 4 extra E3: it measures how much that flatters the score).
+        model.load_state_dict(best[1])
+        print(f"{name}: keeping epoch {best[2]} ({select})")
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.save({"config": cfg, "state_dict": model.state_dict(), "fold": a.fold},

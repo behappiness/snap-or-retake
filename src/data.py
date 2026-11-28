@@ -36,6 +36,13 @@ def assign_folds(df: pd.DataFrame, column: str, n_folds: int) -> np.ndarray:
     far, which keeps the folds close in size. Deterministic: the same table
     gives the same folds on every machine.
     """
+    if column == "random":
+        # lab 3 / lab 5: photographs dealt at random, ignoring pages and
+        # photographers; only to measure how much such a split flatters.
+        order = np.random.default_rng(0).permutation(len(df))
+        folds = np.empty(len(df), int)
+        folds[order] = np.arange(len(df)) % n_folds
+        return folds
     sizes = df[column].value_counts().sort_index()
     order = sorted(sizes.index, key=lambda u: (-sizes[u], u))
     load, fold_of = [0] * n_folds, {}
@@ -69,6 +76,36 @@ def letterbox(path: Path, size: int) -> np.ndarray:
     well as it can; that blur is what the label is mostly about. Grey, as in
     labs 3 and 4: the cache keeps the colour for whoever needs it.
     """
+    path = Path(path)
+    tab = _table(path.parent, size)
+    if tab is not None and path.stem in tab[1]:
+        return np.array(tab[0][tab[1][path.stem]])     # the same pixels, decoded once (build_tables.py)
+    return _letterbox(path, size)
+
+
+_TABLES: dict = {}
+
+
+def _table(folder: Path, size: int):
+    """The letterboxed photographs of one cache folder at one size, if scripts/build_tables.py wrote them.
+
+    One uint8 array per folder and size, memory-mapped: every DataLoader
+    worker of every run reads the same pages of the file from the OS cache
+    instead of decoding a JPEG per photograph per epoch. With small networks
+    that decoding, not the GPU, was the bottleneck.
+    """
+    key = (str(folder), size)
+    if key not in _TABLES:
+        f = folder.parent / f"{folder.name}_lb{size}.npy"
+        ids = folder.parent / f"{folder.name}_lb{size}_ids.npy"
+        try:
+            _TABLES[key] = (np.load(f, mmap_mode="r"), {str(i): n for n, i in enumerate(np.load(ids))})
+        except (OSError, ValueError):                # no table (or an unreadable one): decode as before
+            _TABLES[key] = None
+    return _TABLES[key]
+
+
+def _letterbox(path: Path, size: int) -> np.ndarray:
     im = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
     h, w = im.shape
     s = size / max(h, w)
@@ -92,17 +129,27 @@ class Photos(Dataset):
     """
 
     def __init__(self, paths, targets=None, size: int = 768, augment: bool = False,
-                 max_shift: int = 16):
+                 max_shift: int = 16, kind: str = "safe"):
         self.paths = list(paths)
         self.targets = None if targets is None else np.asarray(targets, np.float32)
         self.size, self.augment, self.max_shift = size, augment, max_shift
+        # lab 4, extra E1: "safe" (mirror and shift), "none", and two that change
+        # what the label measures, on top of the safe ones, to measure the damage:
+        # "jitter" (contrast x [0.6, 1.4], brightness +- 0.4 of the grey range's
+        # spread) and "blur" (Gaussian, sigma 0.5-2 px, on half the photographs).
+        self.kind = kind
 
     def __len__(self) -> int:
         return len(self.paths)
 
     def __getitem__(self, i: int):
         x = letterbox(self.paths[i], self.size)
-        if self.augment:
+        if self.augment and self.kind == "jitter":
+            c, b = np.random.uniform(0.6, 1.4), np.random.uniform(-0.4, 0.4) * 64
+            x = np.clip((x.astype(np.float32) - 128) * c + 128 + b, 0, 255).astype(np.uint8)
+        if self.augment and self.kind == "blur" and np.random.rand() < 0.5:
+            x = cv2.GaussianBlur(x, (0, 0), np.random.uniform(0.5, 2.0))
+        if self.augment and self.kind != "none":
             if np.random.rand() < 0.5:
                 x = x[:, ::-1]
             s = self.max_shift

@@ -185,6 +185,15 @@ something, copy it (`cp configs/reference.yaml configs/my_try.yaml`), change
 the copy, and pass `--config configs/my_try.yaml` to `train`. Keep every
 config you submitted from; rule 7 asks you to reproduce the submission.
 
+**Config switches added for the lab experiments** (all optional; without
+them a config trains exactly as before): `model.name` (`smallcnn`, `mlp`, or a
+torchvision network such as `resnet18`, `efficientnet_b0`, `convnext_tiny`),
+`model.freeze` (`none`, `trunk`, `backbone`), `model.norm` (`batch`, `group`),
+`model.block` (`plain`, `res`), `train.backbone_lr`, `train.augment` (`safe`,
+`none`, `jitter`, `blur`), `train.select` (`last`, `best`, `inner`),
+`train.shuffle_labels`, and `split.column: random` (only to measure how much a
+random split flatters). `EXPERIMENTS.md` has a row for each.
+
 ## Before a long run: the checks
 
 Whenever you change the network, the loss or the input, run lab 4's checks
@@ -244,6 +253,12 @@ a result: the run starts before the seed is set.
 | `scripts/sanity.py` | the checks before training (lab 4) |
 | `scripts/oof.py` | per-fold and pooled out-of-fold RMSE, with a W&B group summary |
 | `scripts/check_submission.py` | checks a submission file before you upload it |
+| `scripts/check_lab6.py` | the checks of lab 6's `PretrainedCNN`, freezing and parameter groups |
+| `scripts/compare.py` | is run B better than run A? A paired bootstrap over whole pages (lab 4) |
+| `scripts/breakdown.py` | one run's out-of-fold error by family, language, font, size, photographer (lab 3) |
+| `scripts/lr_range.py` | the learning-rate range test for a config (lab 4, extra E2) |
+| `scripts/baseline.py` | lab 3's handcrafted features + gradient boosting on the same four folds |
+| `scripts/build_tables.py` | decodes the cached photographs once into memory-mapped arrays; training reads them instead of the JPEGs (same pixels, a tenth of the CPU) |
 | `scripts/check_env.py` | checks the container, as in lab 3 |
 | `EXPERIMENTS.md` | the template of your experiment log |
 | `Dockerfile`, `docker-compose*.yml`, `requirements.txt` | lab 3's environment, unchanged |

@@ -17,13 +17,42 @@ IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
-def conv_block(c_in: int, c_out: int, stride: int = 1, kernel: int = 3) -> nn.Sequential:
-    """Convolution, BatchNorm, ReLU. No bias in the convolution: the norm would subtract it again."""
+def make_norm(kind: str, channels: int) -> nn.Module:
+    """BatchNorm, or GroupNorm (lab 4, extra E3): per image, so it does not care about the batch."""
+    if kind == "group":
+        return nn.GroupNorm(min(8, channels), channels)
+    return nn.BatchNorm2d(channels)
+
+
+def conv_block(c_in: int, c_out: int, stride: int = 1, kernel: int = 3, norm: str = "batch") -> nn.Sequential:
+    """Convolution, norm, ReLU. No bias in the convolution: the norm would subtract it again."""
     return nn.Sequential(
         nn.Conv2d(c_in, c_out, kernel, stride=stride, padding=kernel // 2, bias=False),
-        nn.BatchNorm2d(c_out),
+        make_norm(norm, c_out),
         nn.ReLU(inplace=True),
     )
+
+
+class ResBlock(nn.Module):
+    """Lab 4, TASK star: a pre-norm residual block that keeps the shape of its input.
+
+    out = x + conv2(relu(norm2(conv1(relu(norm1(x))))))
+
+    Normalisation and activation come before each convolution, so the identity
+    path carries nothing but additions. The last convolution starts at zero,
+    so the untrained block is the identity.
+    """
+
+    def __init__(self, channels: int, norm: str = "batch"):
+        super().__init__()
+        self.norm1, self.norm2 = make_norm(norm, channels), make_norm(norm, channels)
+        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv2.zero_init = True
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.conv1(torch.relu(self.norm1(x)))
+        return x + self.conv2(torch.relu(self.norm2(h)))
 
 
 class SmallCNN(nn.Module):
@@ -42,11 +71,22 @@ class SmallCNN(nn.Module):
     """
 
     def __init__(self, widths=(8, 16, 32, 64), stem_stride: int = 4, stem_kernel: int = 7,
-                 dropout: float = 0.0, prior: float = 0.5):
+                 dropout: float = 0.0, prior: float = 0.5, norm: str = "batch", block: str = "plain"):
         super().__init__()
-        layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel)]
-        for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
-            layers += [conv_block(c_in, c_out), nn.MaxPool2d(2)]
+        if block == "res":
+            # lab 4, extra E3 (resnet_small): the same layout with a residual block
+            # in every stage; a strided conv_block halves the resolution instead
+            # of the max pool, and a final norm + ReLU, since a pre-norm block
+            # leaves its output unnormalised.
+            layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm),
+                      ResBlock(widths[0], norm)]
+            for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+                layers += [conv_block(c_in, c_out, stride=2, norm=norm), ResBlock(c_out, norm)]
+            layers += [make_norm(norm, widths[-1]), nn.ReLU(inplace=True)]
+        else:
+            layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm)]
+            for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+                layers += [conv_block(c_in, c_out, norm=norm), nn.MaxPool2d(2)]
         self.features = nn.Sequential(*layers)
         self.drop = nn.Dropout(dropout)
         self.head = nn.Linear(2 * widths[-1], 1)
@@ -58,7 +98,10 @@ class SmallCNN(nn.Module):
         # predicts the training mean instead of 0.5.
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
+                if getattr(m, "zero_init", False):
+                    nn.init.zeros_(m.weight)            # a residual branch starts as nothing
+                else:
+                    nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
         p = min(max(float(prior), 1e-3), 1 - 1e-3)
         nn.init.normal_(self.head.weight, std=1e-3)
         nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
@@ -67,6 +110,33 @@ class SmallCNN(nn.Module):
         f = self.features((x - self.in_mean) / self.in_std)
         f = torch.cat([f.mean((2, 3)), f.amax((2, 3))], dim=1)
         return self.head(self.drop(f)).squeeze(1)
+
+
+class MLP(nn.Module):
+    """Lab 3's first network: the raw grey pixels of a small letterboxed photograph, flattened.
+
+    One Linear + ReLU + Dropout block per hidden width, then one logit; the
+    head starts at the training mean as in SmallCNN. It sees every pixel
+    position as a separate input, so a detector it learns in one place is
+    useless in another: the measured reason for convolution (lab 4).
+    """
+
+    def __init__(self, image_size: int = 64, hidden=(256, 64), dropout: float = 0.0, prior: float = 0.5):
+        super().__init__()
+        layers, d = [nn.Flatten()], image_size * image_size
+        for h in hidden:
+            layers += [nn.Linear(d, h), nn.ReLU(inplace=True), nn.Dropout(dropout)]
+            d = h
+        self.features = nn.Sequential(*layers)
+        self.head = nn.Linear(d, 1)
+        self.register_buffer("in_mean", torch.tensor(0.5))
+        self.register_buffer("in_std", torch.tensor(0.25))
+        p = min(max(float(prior), 1e-3), 1 - 1e-3)
+        nn.init.normal_(self.head.weight, std=1e-3)
+        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.head(self.features((x - self.in_mean) / self.in_std)).squeeze(1)
 
 
 def split_backbone(arch: str, pretrained: bool) -> tuple[nn.Module, nn.Module, int]:
@@ -124,7 +194,10 @@ def build_model(cfg: dict, prior: float = 0.5, pretrained: bool = True) -> nn.Mo
     m = cfg["model"]
     name = m.get("name", "smallcnn")
     if name == "smallcnn":
-        return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior)
+        return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior,
+                        norm=m.get("norm", "batch"), block=m.get("block", "plain"))
+    if name == "mlp":                               # lab 3
+        return MLP(cfg["data"]["image_size"], m.get("hidden", (256, 64)), m.get("dropout", 0.0), prior)
     return PretrainedCNN(name, pretrained=pretrained and m.get("pretrained", True),
                          freeze=m.get("freeze", "none"), dropout=m.get("dropout", 0.0), prior=prior)
 
