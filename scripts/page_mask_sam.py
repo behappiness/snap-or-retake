@@ -35,6 +35,16 @@ equalised (CLAHE, --clahe) so that a dark photograph is segmented like a bright 
            (the default) add the quadrilateral of the hull's four longest
            edges, extended and intersected, so that a shadowed corner SAM
            left out is page again.
+6. trust   a mask is marked uncertain (value 200; src/bgaug.py leaves the
+           photograph's background alone) unless all of these hold: its
+           outline simplifies to four corners (--corner-eps); at least
+           --min-support of its boundary off the photo's frame runs along an
+           image edge (a page's paper edge, not a shadow or a uniform
+           surface); at most --max-frame of its boundary lies on the frame
+           (not the whole table or floor); its sides' ratio is in --aspect
+           (A4 in perspective); at least --min-paper of it is in the paper's
+           hue (--paper-chroma); it holds at least --min-text of all the text
+           in the photograph (not some other bright object).
 
 Writes <out>/<split>_<size>/<image_id>.png (255 = page; 200 = page, but its
 outline is not page-like: simplified to --corner-eps of its perimeter it
@@ -152,8 +162,10 @@ def edge_score(mask: np.ndarray, lab: np.ndarray, paper: np.ndarray, width: int)
 
 
 def choose(masks: np.ndarray, scores: np.ndarray, text: np.ndarray, guess: np.ndarray, lab: np.ndarray,
-           min_cover: float, min_score: float, min_share: float) -> int:
-    """Among plausible candidates, the one whose edge looks most like a page's (`edge_score`).
+           edges: np.ndarray, min_cover: float, min_score: float, min_share: float,
+           support_weight: float) -> int:
+    """Among plausible candidates, the one whose edge looks most like a page's: paper inside and
+    something else outside (`edge_score`), along a real image edge (`edge_support`, weighted).
 
     Plausible: at least `min_share` of the photograph, predicted quality at
     least `min_score`, and holding at least `min_cover` of the page's text;
@@ -169,7 +181,7 @@ def choose(masks: np.ndarray, scores: np.ndarray, text: np.ndarray, guess: np.nd
         return max(range(len(masks)), key=lambda k: (big[k], cover[k], masks[k].sum()))
     paper = paper_colour(lab, text if ref is text else guess)
     width = max(3, round(0.015 * max(text.shape)))
-    return max(ok, key=lambda k: edge_score(masks[k], lab, paper, width))
+    return max(ok, key=lambda k: edge_score(masks[k], lab, paper, width) + support_weight * edge_support(masks[k], edges))
 
 
 def equalise(bgr: np.ndarray, clip: float) -> np.ndarray:
@@ -212,17 +224,55 @@ def complete_quad(hull: np.ndarray, max_growth: float = 0.3) -> np.ndarray | Non
     return quad.astype(np.int32)
 
 
-def page_like(m: np.ndarray, eps: float) -> tuple[bool, int]:
-    """Is the outline a quadrilateral? A page in any perspective simplifies (to `eps` of its
-    perimeter) to four corners covering >= 95% of its hull; a page with a part cut away by a deep
-    shadow needs more. Returns (page-like, number of corners)."""
+def edges_of(grey: np.ndarray) -> np.ndarray:
+    """Image edges (Canny on the equalised grey copy), grown by 3 px: where a boundary may lie."""
+    e = cv2.Canny(cv2.GaussianBlur(grey, (0, 0), 1.5), 30, 90)
+    return cv2.dilate(e, np.ones((7, 7), np.uint8)).astype(bool)
+
+
+def boundary(m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The mask's boundary pixels, split into those on the photograph's frame and those inside it."""
+    b = m.astype(bool) & ~cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    frame = np.zeros_like(b)
+    frame[:2], frame[-2:], frame[:, :2], frame[:, -2:] = True, True, True, True
+    return b & ~frame, b & frame
+
+
+def edge_support(m: np.ndarray, edges: np.ndarray) -> float:
+    """Share of the boundary (off the frame) that runs along an image edge: high for a page's
+    paper edge, low where a mask stops at a shadow or runs through a uniform surface."""
+    inner, _ = boundary(m)
+    return float((inner & edges).sum() / max(inner.sum(), 1))
+
+
+def checks(m: np.ndarray, edges: np.ndarray, lab: np.ndarray, paper: np.ndarray, text_all: np.ndarray, a) -> dict:
+    """The measurements that decide whether a mask is trusted (all must pass)."""
     cnts, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cnts:
-        return False, 0
+        return {"corners": 0, "support": 0.0, "frame": 1.0, "aspect": 0.0, "paper": 0.0, "text": 0.0}
     h = cv2.convexHull(max(cnts, key=cv2.contourArea))
-    ap = cv2.approxPolyDP(h, eps * cv2.arcLength(h, True), True)
-    ok = len(ap) == 4 and cv2.contourArea(ap) >= 0.95 * cv2.contourArea(h)
-    return bool(ok), len(ap)
+    ap = cv2.approxPolyDP(h, a.corner_eps * cv2.arcLength(h, True), True)
+    quad = len(ap) == 4 and cv2.contourArea(ap) >= 0.95 * cv2.contourArea(h)
+    aspect = 0.0
+    if quad:
+        q = ap.reshape(4, 2).astype(np.float64)
+        sides = [np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4)]
+        a1, a2 = (sides[0] + sides[2]) / 2, (sides[1] + sides[3]) / 2
+        aspect = max(a1, a2) / max(min(a1, a2), 1e-6)
+    inner, on_frame = boundary(m)
+    chroma = np.linalg.norm(lab[..., 1:] - paper[1:], axis=-1)     # hue only: shadows keep it
+    return {"corners": len(ap) if quad else len(ap) + 100,
+            "support": edge_support(m, edges),
+            "frame": float(on_frame.sum() / max(inner.sum() + on_frame.sum(), 1)),
+            "aspect": float(aspect),
+            "paper": float((chroma[m.astype(bool)] < a.paper_chroma).mean()),
+            "text": float((text_all & m.astype(bool)).sum() / max(text_all.sum(), 1))}
+
+
+def trusted(c: dict, a) -> bool:
+    return (c["corners"] == 4 and c["support"] >= a.min_support and c["frame"] <= a.max_frame
+            and a.aspect[0] <= c["aspect"] <= a.aspect[1] and c["paper"] >= a.min_paper
+            and c["text"] >= a.min_text)
 
 
 def finish(mask: np.ndarray, hull: bool, quad: bool) -> np.ndarray:
@@ -292,8 +342,18 @@ def main() -> None:
                     help="take the convex hull of the mask (safe side: more page)")
     ap.add_argument("--quad", action=argparse.BooleanOptionalAction, default=True,
                     help="complete the hull to the quadrilateral of its four longest edges (a cut corner back)")
-    ap.add_argument("--corner-eps", type=float, default=0.02,
-                    help="outline simplified to this share of its perimeter; not four corners: uncertain (value 200)")
+    ap.add_argument("--support-weight", type=float, default=40.0,
+                    help="weight of the edge support when choosing among candidates")
+    g = ap.add_argument_group("trust: a mask failing any of these is marked uncertain (value 200)")
+    g.add_argument("--corner-eps", type=float, default=0.02, help="outline simplified to this share of its "
+                   "perimeter must have four corners")
+    g.add_argument("--min-support", type=float, default=0.6, help="share of the boundary (off the frame) "
+                   "along an image edge")
+    g.add_argument("--max-frame", type=float, default=0.25, help="share of the boundary on the photo's frame")
+    g.add_argument("--aspect", type=float, nargs=2, default=(1.1, 1.9), help="long/short side ratio range")
+    g.add_argument("--min-paper", type=float, default=0.6, help="share of the mask in the paper's hue")
+    g.add_argument("--paper-chroma", type=float, default=12.0, help="LAB a/b distance that still counts as paper")
+    g.add_argument("--min-text", type=float, default=0.5, help="share of all the photo's text inside the mask")
     ap.add_argument("--out", type=Path, default=Path("data/work/mask_sam"))
     ap.add_argument("--vis", action=argparse.BooleanOptionalAction, default=True,
                     help="also write the photograph with its mask outlined, to look at")
@@ -341,11 +401,14 @@ def main() -> None:
                 mb, sb = seg(rgb, box, positives[:1], negatives)
                 masks, scores = np.concatenate([masks, mb]), np.concatenate([scores, sb])
             lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
-            k = choose(masks, scores, text, guess, lab, a.min_cover, a.min_score, a.min_share)
+            edges = edges_of(grey)
+            k = choose(masks, scores, text, guess, lab, edges, a.min_cover, a.min_score, a.min_share,
+                       a.support_weight)
             m = finish(masks[k], a.hull, a.quad)
-            confident, n_corners = page_like(m, a.corner_eps)
+            c = checks(m, edges, lab, paper_colour(lab, text if text.any() else guess), text_map(grey), a)
+            confident = trusted(c, a)
             rows.append({"image_id": i, "share": float(m.mean()), "score": float(scores[k]), "candidate": k,
-                         "corners": n_corners, "confident": confident})
+                         **c, "confident": confident})
             if a.sheet:
                 canvas = np.full((a.size, a.size, 3), 255, np.uint8)
                 canvas[:small.shape[0], :small.shape[1]] = overlay(view, m, confident)
@@ -363,6 +426,7 @@ def main() -> None:
             Path("logs").mkdir(exist_ok=True)
             out = Path("logs") / f"_samsheet_{split}.jpg"
             cv2.imwrite(str(out), np.vstack([np.hstack(tiles[r:r + 8]) for r in range(0, len(tiles) - len(tiles) % 8, 8)]))
+            meta.to_csv(out.with_suffix(".csv"), index=False)
             print(f"{split}: page share median {meta['share'].median():.2f}, score {meta['score'].median():.3f}, "
                   f"uncertain {int((~meta['confident']).sum())} of {len(meta)} -> {out}")
             continue
