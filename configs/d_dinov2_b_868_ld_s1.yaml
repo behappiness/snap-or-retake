@@ -1,0 +1,41 @@
+# Row 36 (DINOv2-B, 868 px, layer decay) with seed 1: a second seed of the best photograph model, for the ensemble.
+#   bash scripts/run_folds.sh configs/d_dinov2_b_868_ld_s1.yaml models/d_dinov2_b_868_ld_s1
+seed: 1
+
+data:
+  raw: data/raw
+  work: data/work/reference      # the reference's 1024 px colour JPEG copies
+  cache_size: 1024
+  image_size: 868
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: vit_base_patch14_reg4_dinov2.lvd142m   # timm, Apache-2.0
+  timm_kwargs:
+    img_size: 868
+  grad_checkpointing: true
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 8
+  batch_size: 16
+  lr: 5.0e-5
+  layer_decay: 0.75
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  pseudo:
+    dir: data/work/pseudo/mean6    # as row 17
+
+wandb:
+  project: snap-or-retake

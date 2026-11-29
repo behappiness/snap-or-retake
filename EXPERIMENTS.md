@@ -66,6 +66,7 @@ table, marked "no", and the next step builds on the last one that did.
 | 44 | row 11 for 16 epochs (the control of row 43) | separates row 43's longer training from its augmentation | `configs/c_ep16.yaml` | 0.1267 | 0.1198 | 0.1149 | 0.1044 | 0.1153 | no (-0.0013 vs row 11, P(better) 0.75: within noise) |
 | 45 | row 41 at 1092 x 770 (78 x 55 patches), 8 epochs | more pixels per character on the rectified page | `configs/d_dinov2_ld_rect1092.yaml` | 0.1109 | 0.1075 | 0.1038 | 0.1027 | 0.1057 | no (+0.0005 vs row 41, P(better) 0.30; kept for the ensemble: the nine-model mean scores 0.1027 against 0.1031) |
 | 46 | row 30 + the background augmentation of row 43, 12 epochs | as row 43, on DINOv2 | `configs/d_dinov2_ld_bgaug.yaml` | 0.1091 | 0.1113 | 0.1092 | 0.0989 | 0.1065 | no (+0.0002 vs row 30, P(better) 0.46; the ten-model mean 0.1028 against 0.1027 without it) |
+| 47 | row 46 for 16 epochs | the ConvNeXt gain of row 43 came with 16 epochs; the augmented data may need more steps | `configs/d_dinov2_ld_bgaug16.yaml` | 0.1093 | 0.1109 | 0.1094 | 0.1002 | 0.1069 | no (+0.0006 vs row 30, P(better) 0.33; +0.0004 vs row 46; the ten-model mean 0.1028: the background augmentation helps ConvNeXt, not DINOv2) |
 
 Learning-rate range test (lecture 5, lab 4 E2; `scripts/lr_range.py`, row 11's network, 150 steps from 1e-7 to 1e-1): the loss stays flat up to about 1e-3 and blows up from 2e-3, so a tenth of that, 1e-4 to 2e-4, is the ceiling; row 6's 1e-4 sits on it.
 
