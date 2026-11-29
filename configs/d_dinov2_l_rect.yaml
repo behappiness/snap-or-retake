@@ -1,0 +1,42 @@
+# Row 41 (rectified A4 page, 910 x 644) with DINOv2 ViT-L/14 with registers (304M, Apache-2.0), as row 32: drop path 0.2, lr 3e-5, 8 epochs; layer decay 0.85 (0.85^25 = 0.017, like 0.75^13 = 0.024 for the 12-layer ViT-B).
+#   bash scripts/run_folds.sh configs/d_dinov2_l_rect.yaml models/d_dinov2_l_rect
+seed: 42
+
+data:
+  raw: data/raw
+  work: data/work/rect           # A4 pages warped from the page outline (scripts/rectify.py)
+  cache_size: 1448
+  image_size: [910, 644]         # height, width: A4
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: vit_large_patch14_reg4_dinov2.lvd142m   # timm, Apache-2.0
+  timm_kwargs:
+    img_size: [910, 644]
+  grad_checkpointing: true
+  drop_path: 0.2
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 8
+  batch_size: 16
+  lr: 3.0e-5
+  layer_decay: 0.85
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  rotate: "180"
+  pseudo:
+    dir: data/work/pseudo/mean6    # as row 17
+
+wandb:
+  project: snap-or-retake
