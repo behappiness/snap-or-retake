@@ -1,0 +1,42 @@
+# Row 45 (rectified A4 page, 1092 x 770) with seed 1: a second seed of the rectified view, for the ensemble.
+#   bash scripts/run_folds.sh configs/d_dinov2_ld_rect1092_s1.yaml models/d_dinov2_ld_rect1092_s1
+seed: 1
+
+data:
+  raw: data/raw
+  work: data/work/rect           # A4 pages warped from the page outline (scripts/rectify.py)
+  cache_size: 1448
+  image_size: [1092, 770]        # height, width: A4
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: vit_base_patch14_reg4_dinov2.lvd142m   # timm, Apache-2.0
+  timm_kwargs:
+    img_size: [1092, 770]
+  grad_checkpointing: true
+  drop_path: 0.1
+  pretrained: true
+  pool: avgmax
+  dropout: 0.0
+
+train:
+  epochs: 8
+  batch_size: 16
+  lr: 5.0e-5
+  layer_decay: 0.75
+  backbone_lr: 1.0
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  amp: true
+  num_workers: 5
+  loss: mse
+  rotate: "180"
+  pseudo:
+    dir: data/work/pseudo/mean6    # as row 17
+
+wandb:
+  project: snap-or-retake
