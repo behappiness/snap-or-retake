@@ -18,6 +18,11 @@ from torch.utils.data import Dataset
 TARGET = "usability"
 GREY = 128
 
+# OpenCV with one thread everywhere: the DataLoader workers are the
+# parallelism, and an OpenCV thread pool started in the main process before
+# the workers fork leaves them a locked mutex, which deadlocks them.
+cv2.setNumThreads(1)
+
 
 # ------------------------------------------------------------------ tables
 
