@@ -50,6 +50,7 @@ def main() -> None:
     ap.add_argument("--max-loss", type=float, default=0.005)
     ap.add_argument("--out", type=Path, default=Path("logs/screen_summary.md"))
     ap.add_argument("--table-only", action="store_true", help="the table, no queue lines")
+    ap.add_argument("--only", nargs="*", help="queue lines for these tricks only (the rest are queued already)")
     a = ap.parse_args()
     rows = []
     for f in sorted(a.screen.iterdir()):
@@ -73,6 +74,8 @@ def main() -> None:
     todo += [n for n in PRETRAINED_ONLY if Path(f"configs/tricks/{n}.yaml").exists()]
     refs = {n: big_ref.get(r, r) for n, r, *_ in rows}
     for n in todo:
+        if a.only is not None and n not in a.only:
+            continue
         if Path(f"models/tricks/{n}/decision.txt").exists() or not Path(f"configs/tricks/{n}.yaml").exists():
             continue
         print(f"heavy configs/tricks/{n}.yaml models/tricks/{n} --ref models/tricks/{refs.get(n, 'proxy')} {STAGED}")

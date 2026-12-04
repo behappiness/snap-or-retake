@@ -50,6 +50,14 @@ def test_bins_decoder_starts_at_prior():
     assert float(d.decode(out)) == pytest.approx(0.7, abs=0.05)
 
 
+@pytest.mark.parametrize("kind", ["sigmoid", "bins"])
+def test_decode_is_float32_under_autocast(kind):
+    d = Decoder({"kind": kind, "n_bins": 10}, {})
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        out = d.decode(torch.randn(4, d.n_out).to(torch.bfloat16).squeeze(-1))
+    assert out.dtype == torch.float32
+
+
 def test_sigmoid_decoder_starts_at_prior_through_transform():
     d = Decoder({"kind": "sigmoid"}, {"transform": "sqrt"})
     head = nn.Linear(4, 1)

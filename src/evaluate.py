@@ -117,7 +117,7 @@ def predict(model: nn.Module, loader, amp: bool = True, tta=False, cfg: dict | N
             continue
         with autocast(dev, amp):
             ps = [decode(model, model(v)) for v in tta_views(x, names, shift, scales)]
-        out.append(torch.stack(ps).mean(0).cpu())
+        out.append(torch.stack(ps).mean(0).float().cpu())
     return torch.cat(out).numpy()
 
 

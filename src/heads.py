@@ -127,7 +127,7 @@ class Decoder(nn.Module):
     def value(self, out: torch.Tensor) -> torch.Tensor:
         """The head's prediction in the transformed space, in [0, 1]."""
         if self.kind == "bins":
-            return torch.softmax(out.float(), dim=-1) @ self.centres
+            return (torch.softmax(out.float(), dim=-1) * self.centres).sum(-1)   # not @: autocast would make it bf16
         return torch.sigmoid(out.float())
 
     def decode(self, out: torch.Tensor) -> torch.Tensor:
