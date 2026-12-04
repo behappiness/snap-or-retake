@@ -1,0 +1,3 @@
+# T54 reference arm: row 17's pseudo-labels (mean of six fold checkpoints)
+base: ../proxy.yaml
+train: {pseudo: {dir: data/work/pseudo/mean6}}

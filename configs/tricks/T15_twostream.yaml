@@ -1,0 +1,3 @@
+# T15 vs proxy and T02: one backbone sees the photograph and its rectified page; both embeddings into the head
+base: ../proxy.yaml
+data: {views: [{}, {work: data/work/rect_sam, cache_size: 1448, page_mask: full}]}

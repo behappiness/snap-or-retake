@@ -1,0 +1,4 @@
+# T41 vs proxy: LoRA rank 8 on the MLP Linears (backbone frozen, norms trained); lr 1e-3, as LoRA needs
+base: ../proxy.yaml
+model: {finetune: {mode: lora, rank: 8, alpha: 16}}
+train: {lr: 1.0e-3}

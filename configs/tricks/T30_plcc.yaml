@@ -1,0 +1,3 @@
+# T30 vs proxy: 1 - Pearson correlation of the batch
+base: ../proxy.yaml
+train: {extra_losses: {plcc: 0.1}}

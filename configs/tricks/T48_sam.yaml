@@ -1,0 +1,3 @@
+# T48 vs proxy: sharpness-aware minimisation, rho 0.05
+base: ../proxy.yaml
+train: {sam: {rho: 0.05}}

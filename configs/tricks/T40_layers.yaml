@@ -1,0 +1,3 @@
+# T40 vs proxy: the third stage pooled as well
+base: ../proxy.yaml
+model: {layers: [-2]}

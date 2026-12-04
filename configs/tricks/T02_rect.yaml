@@ -1,0 +1,4 @@
+# T2 reference arm for the rectified-page tricks: the proxy on the Otsu-rectified A4 page (row 35), 180-degree turns
+base: ../proxy.yaml
+data: {work: data/work/rect, cache_size: 1448, page_mask: full}
+train: {rotate: "180"}

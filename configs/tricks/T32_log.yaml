@@ -1,0 +1,3 @@
+# T32 vs proxy: the head learns a log-CER scale (k 20)
+base: ../proxy.yaml
+train: {target: {transform: log, k: 20.0}}

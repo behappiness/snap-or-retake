@@ -1,0 +1,3 @@
+# T12 vs proxy: the SAM page mask as a second input channel
+base: ../proxy.yaml
+data: {extra_channels: [mask]}

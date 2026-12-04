@@ -1,0 +1,3 @@
+# T39 vs proxy: gated attention over positions instead of avg+max
+base: ../proxy.yaml
+model: {pool: attn}

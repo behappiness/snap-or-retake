@@ -1,0 +1,3 @@
+# T41 vs proxy: only the last two stages trained
+base: ../proxy.yaml
+model: {finetune: {mode: last_n, last_n: 2}}

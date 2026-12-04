@@ -1,0 +1,3 @@
+# T24 vs proxy: mild perspective only (page area kept)
+base: ../proxy.yaml
+train: {bgaug: {background: {p: 0.0}, place: {rotate_p: 0.0, move_p: 0.0}, brightness: {p: 0.0}, perspective: {p: 0.5, strength: 0.04}}}

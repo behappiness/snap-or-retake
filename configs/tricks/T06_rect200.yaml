@@ -1,0 +1,4 @@
+# T6 vs T03: the SAM-rectified page at the labeller's 200 dpi (2339 high, lossless), letterboxed to 768 as before
+base: ../proxy.yaml
+data: {work: data/work/rect200, cache_size: 2339, cache_format: npy, page_mask: full}
+train: {rotate: "180"}

@@ -1,0 +1,3 @@
+# T25 vs proxy: C-Mixup with label-similar partners
+base: ../proxy.yaml
+train: {mixup: {p: 0.5, alpha: 0.4, sigma: 0.1}}

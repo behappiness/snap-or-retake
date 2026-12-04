@@ -1,0 +1,3 @@
+# T36 vs proxy: the same ConvNeXt-T with DINOv3 weights (DINOv3 License, commercial use allowed)
+base: ../proxy.yaml
+model: {name: convnext_tiny.dinov3_lvd1689m}

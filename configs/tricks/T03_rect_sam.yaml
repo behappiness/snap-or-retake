@@ -1,0 +1,4 @@
+# T3 vs T02: corners from the SAM page mask (Otsu fallback)
+base: ../proxy.yaml
+data: {work: data/work/rect_sam, cache_size: 1448, page_mask: full}
+train: {rotate: "180"}
