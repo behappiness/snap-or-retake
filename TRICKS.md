@@ -14,6 +14,20 @@ hurt.
 
 ## Protocol
 
+- **Funnel.** Tricks are screened on a weak, fast model, the screen's
+  winners are confirmed on a strong one, and only confirmed tricks are
+  combined:
+  1. **Screen** on [configs/proxy_small.yaml](configs/proxy_small.yaml): the
+     lab SmallCNN (row 0c, OOF 0.1936) trained from scratch inside
+     TimmRegressor (`model.source: scratch`), so every switch works. Each fold
+     takes about 65 s, and four jobs share the two GPUs (CPU-bound). It has
+     room to show an effect. Its tricks are in `configs/tricks_small/`, its
+     runs in `models/tricks_small/`. Not screened, because they only apply
+     to pretrained backbones: T36, T40, T41.
+  2. **Confirm** on ConvNeXt-T ([configs/proxy.yaml](configs/proxy.yaml)).
+     What helps a weak model may only fix a weakness the strong one does
+     not have, so no screen result is transferred without this run.
+  3. **Combine**, then confirm and ablate (see "Selection bias").
 - **Proxy.** [configs/proxy.yaml](configs/proxy.yaml) is EXPERIMENTS.md row
   11 without pseudo-labels: ConvNeXt-T (ImageNet-22k), 768 px, avg+max
   pooling, 12 epochs, lr 1e-4. One epoch takes about 21 s; a trick at
@@ -108,6 +122,11 @@ The safeguards:
 |---|---|---|---|---|
 | proxy (`models/tricks/proxy`) | 0.1167 | 0.0008 | 0.1139 | seeds 42 / 1 / 2: 0.1162 / 0.1163 / 0.1176 |
 | T02 rect proxy (`models/tricks/T02_rect`) | 0.1166 | 0.0007 | 0.1140 | vs proxy −0.0001, 95% [−0.0040, +0.0036], P 0.53: the rectified page alone is no better; the baseline for T3, T6, T8 and T22 |
+| SmallCNN screen proxy (`models/tricks_small/proxy_small`) | – | – | – | running; its seed noise sets whether the staged thresholds (0.03 / 0.01) are safe for the screen |
+
+ConvNeXt runs stopped when screening moved to SmallCNN (they resume, and
+become the confirmation runs). Seed 42 only, so not decisions: T03 vs T02
+−0.0021, T32 sqrt vs proxy +0.0050.
 
 On 60 pages, the 95% bootstrap interval of a difference between two such
 runs is about ±0.004 wide. Most single tricks will land inside it, which is
