@@ -27,6 +27,15 @@ hurt.
   ```
 - **Seeds.** Every run uses seeds 42, 1 and 2 by default (`seeds:` in
   [configs/defaults.yaml](configs/defaults.yaml); T49).
+- **Queues.** `scripts/lane.sh <gpu> ../snap-run <configs…>` runs configs one
+  after another from a frozen worktree (`git worktree add --detach
+  ../snap-run HEAD`), so edits to the working copy never touch a running
+  experiment. A lane resumes where it stopped, because finished folds are
+  skipped.
+- **Test-time tricks (T58, T60)** need no training:
+  `scripts/repredict.py models/tricks/proxy models/tricks/T60_x --set
+  "predict.tta=[mirror, rot180]"` re-predicts the proxy's own validation
+  photographs.
 - **Scores.**
   - **Δ** is the change in the *single* score: the RMSE of one training run,
     with each photograph's squared error averaged over the seeds first.
@@ -57,7 +66,8 @@ hurt.
 
 | run | single | seed sd | ensemble (3 seeds) | notes |
 |---|---|---|---|---|
-| proxy (`models/tricks/proxy`) | – | – | – | to run first. The old row 11 runs scored 0.1166 (seed 42) and 0.1149 (seed 1) |
+| proxy (`models/tricks/proxy`) | – | – | – | running (lane 1, from 2026-12-04). The old row 11 runs scored 0.1166 (seed 42) and 0.1149 (seed 1) |
+| T02 rect proxy (`models/tricks/T02_rect`) | – | – | – | running (lane 0): the baseline for T3, T6, T8 and T22 |
 
 ## A. Views and input
 
@@ -145,14 +155,14 @@ hurt.
 | 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | – | | `data/work/pseudo/views11` = the 0.12544 blend, per fold |
 | 56 | SSL continued pretraining on train + test pixels | – | paused | – | | more work than this round allows: a DINO-style teacher/student loop, multi-crop and many GPU hours |
 | 57 | Find the "separately photographed" test pages | `scripts/test_shift.py [emb] --blend` | built | – | n/a | Test median p_test 0.99 against a train median of 0.01; 89% of test photos lie above the train p99. Photo-vs-rect disagreement is not higher on test (but test predictions are 4-fold means and therefore smoother). The kNN distance needs `scripts/embed.py` first |
-| 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}` | built | – | | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo |
+| 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}`; measured with `scripts/repredict.py` | built | – | | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo |
 
 ## G. Prediction and ensembling
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
 | 59 | Mirror TTA | `predict.tta: [mirror]` / `--tta` | existing | – | | |
-| 60 | rot180 / shift / scale TTA | `predict.tta: [mirror, rot180, shift, scale]`, `tta_shift`, `tta_scales` | built | – | | applied to the saved validation predictions too, so the OOF reflects it |
+| 60 | rot180 / shift / scale TTA | `predict.tta: [mirror, rot180, shift, scale]`, `tta_shift`, `tta_scales`; measured with `scripts/repredict.py` | built | – | | applied to the saved validation predictions too, so the OOF reflects it |
 | 61 | Linear / isotonic calibration | blend yaml `calibrate:` | built | views11: linear +0.0007, isotonic +0.0015 | **small − / bad** | Measured nested on the views11 blend (no proxy needed). Isotonic overfits the 4-fold steps; the linear map moves between folds. Retry on a single model, whose shrinkage is larger |
 | 62 | View-balanced blend as a script | `scripts/blend.py configs/blends/views11.yaml` | built | – | n/a | reproduces OOF 0.1024 and the submitted file (max diff 5e-6) |
 | 63 | Caruana / NNLS / rank average, nested CV | blend yaml `method:` | built | views11: caruana +0.0008, nnls +0.0008, rank +0.0004 | **small −** | With two near-equal members the fold weights swing from 0.34 to 0.69: fitted weights are noise, and a fixed 50/50 wins. Retry with more, more diverse members |
