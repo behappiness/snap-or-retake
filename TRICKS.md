@@ -62,12 +62,56 @@ hurt.
 | paused | more work than expected, or a rules question; see "Paused" |
 | not planned | on the idea list, not in the current implementation round |
 
+## Staged testing
+
+A clear result does not need three seeds. `scripts/run.py --ref <reference
+run>` (lane entries `config@ref`) compares each trick with its reference run
+on the same seed and folds, and stops early:
+
+| after | reject if worse by | accept if better by | why this size |
+|---|---|---|---|
+| fold 0 of seed 42 | ≥ 0.03 | – | two finished ConvNeXt-T runs whose OOF differs by 0.0004 (`models/v_convnext_t_768_avgmax`, `models/n_convnext_t_768_avgmax`) differ by 0.0076 on fold 0 |
+| seed 42 (4 folds) | ≥ 0.01 | ≥ 0.01 | one seed's OOF moves by up to 0.003 (DINOv2 rows 48–53); the proxy's seed sd is 0.0008 |
+
+Anything in between runs all three seeds. The decision is written to
+`models/tricks/<x>/decision.txt`. An early accept is not a free pass: it
+still goes through confirmation and ablation like every other kept trick.
+A 1-seed result is noted as such in the table.
+
+## Selection bias (Occam's razor)
+
+We test about 40 tricks and settings on the same 1794 photographs of 60
+pages. Even if none of them did anything, about one in five would reach
+P ≥ 0.8 by chance, so we would expect several false "small +" results.
+Picking the best of many noisy results fits the 60 pages, not the task.
+The safeguards:
+
+1. **The rules come first.** The thresholds in this file are fixed before
+   the results. A trick's settings are tried at most 2–3 values, and every
+   value tried is a row here, losers included.
+2. **A reason, not just a number.** A trick enters the big config only
+   with a mechanism that explains its gain (the "why" column), and only
+   when the gain is not contradicted elsewhere (e.g. on the other view).
+3. **Confirmation on untouched data splits.** The combined config and the
+   proxy are re-run with fresh seeds (7, 8, 9) on the 6-fold split that
+   holds out one strict group at a time (`split.n_folds: 6`). Nothing was
+   selected on that split. The gain counts only if it survives there.
+4. **Ablation, simplest wins.** `scripts/ablate.py` on the confirmed
+   config: a trick whose removal does not cost at least 0.001 is removed.
+   At equal scores, fewer switches.
+5. **The leaderboard never selects.** The public score is a check, never
+   a decision (rules memory).
+
 ## Baseline
 
 | run | single | seed sd | ensemble (3 seeds) | notes |
 |---|---|---|---|---|
-| proxy (`models/tricks/proxy`) | – | – | – | running (lane 1, from 2026-12-04). The old row 11 runs scored 0.1166 (seed 42) and 0.1149 (seed 1) |
-| T02 rect proxy (`models/tricks/T02_rect`) | – | – | – | running (lane 0): the baseline for T3, T6, T8 and T22 |
+| proxy (`models/tricks/proxy`) | 0.1167 | 0.0008 | 0.1139 | seeds 42 / 1 / 2: 0.1162 / 0.1163 / 0.1176 |
+| T02 rect proxy (`models/tricks/T02_rect`) | 0.1166 | 0.0007 | 0.1140 | vs proxy −0.0001, 95% [−0.0040, +0.0036], P 0.53: the rectified page alone is no better; the baseline for T3, T6, T8 and T22 |
+
+On 60 pages, the 95% bootstrap interval of a difference between two such
+runs is about ±0.004 wide. Most single tricks will land inside it, which is
+why "small +" results need the confirmation step below.
 
 ## A. Views and input
 
@@ -123,7 +167,7 @@ hurt.
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
 | 35 | Any timm backbone | `model.name`, `timm_kwargs`, … | existing | – | | |
-| 36 | Commercially licensed backbones | `model.source: hf`, `model.name` | built (DINOv3 via timm); C-RADIO paused | – | | Licences, details under "Licences" below. DINOv3: DINOv3 License, commercial use allowed. C-RADIO: NVIDIA Open Model License, commercial use allowed, but its code needs `einops`, which is not in the image (paused). DiT: no licence stated, excluded. RADIO / E-RADIO without the C-: non-commercial, excluded |
+| 36 | Commercially licensed backbones | `model.source: hf`, `model.name` | built (DINOv3 via timm; C-RADIO via HF, `einops` and `open_clip_torch` added to the image) | – | | Licences, details under "Licences" below. DINOv3: DINOv3 License, commercial use allowed. C-RADIO: NVIDIA Open Model License, commercial use allowed. DiT: no licence stated, excluded. RADIO / E-RADIO without the C-: non-commercial, excluded |
 | 37 | Other families (ConvNeXt V2, Swin, …) | config only | existing | – | | |
 | 38 | avg / avgmax / GeM | `model.pool` | existing | – | | avgmax kept (row 11) |
 | 39 | Gated / text-weighted attention pooling | `model.pool: attn \| textattn` | built | – | | the attention starts as a plain (text-weighted) average |
@@ -153,7 +197,7 @@ hurt.
 |---|---|---|---|---|---|---|
 | 54 | Soft pseudo-labels, per-fold teachers | `train.pseudo`, `scripts/pseudo.py` | existing | – | + | row 17 |
 | 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | – | | `data/work/pseudo/views11` = the 0.12544 blend, per fold |
-| 56 | SSL continued pretraining on train + test pixels | – | paused | – | | more work than this round allows: a DINO-style teacher/student loop, multi-crop and many GPU hours |
+| 56 | SSL continued pretraining on train + test pixels | – | left out | – | | left out for now (decision 2026-12-04): a DINO-style teacher/student loop, multi-crop and many GPU hours |
 | 57 | Find the "separately photographed" test pages | `scripts/test_shift.py [emb] --blend` | built | – | n/a | Test median p_test 0.99 against a train median of 0.01; 89% of test photos lie above the train p99. Photo-vs-rect disagreement is not higher on test (but test predictions are 4-fold means and therefore smoother). The kNN distance needs `scripts/embed.py` first |
 | 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}`; measured with `scripts/repredict.py` | built | – | | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo |
 
@@ -182,8 +226,6 @@ hurt.
 | # | Why | What it would take |
 |---|---|---|
 | 4 | a rules question, not work: see A | an answer from the course staff |
-| 36 (C-RADIO) | its code imports `einops`, which is not in the image | add `einops` to requirements.txt / Dockerfile and rebuild; HFBackbone already has the RADIO path |
-| 56 | a full self-supervised training loop | DINO-style EMA teacher, multi-crop, about a day of GPU |
 
 ## Licences (T36)
 
@@ -194,7 +236,7 @@ Only weights whose licence allows commercial use:
 | DINOv2 (timm, `*.lvd142m`) | Apache-2.0 | yes (in use) |
 | ConvNeXt (`*.fb_in22k*`) | Apache-2.0 | yes (proxy) |
 | DINOv3 (timm `*.dinov3_lvd1689m`, `vit_*_dinov3*`) | DINOv3 License (Meta): commercial use allowed, with use restrictions | yes |
-| C-RADIOv2 / v3 (`nvidia/C-RADIO*`) | NVIDIA Open Model License: commercial use allowed | yes (paused: einops) |
+| C-RADIOv2 / v3 (`nvidia/C-RADIO*`) | NVIDIA Open Model License: commercial use allowed | yes |
 | RADIO, E-RADIO (no C-) | NSCL, non-commercial | **no** |
 | DiT (`microsoft/dit-*`) | none stated on the model card | **no**, unless verified |
 

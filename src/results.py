@@ -73,3 +73,24 @@ def checkpoints(folder: str | Path, fold: int | str) -> list[Path]:
     if not cks:
         raise SystemExit(f"{folder}: no checkpoint for fold {fold}")
     return cks
+
+
+def _rows(folder: Path, seed: int, folds) -> pd.DataFrame | None:
+    parts = []
+    for k in folds:
+        f = sorted(Path(folder).glob(f"*_fold{k}_seed{seed}_val.csv"))
+        if not f:
+            return None
+        parts.append(pd.read_csv(f[0]))
+    d = pd.concat(parts)
+    return d[d["eval_ok"] == 1].set_index("image_id")
+
+
+def paired_rmse(a: str | Path, b: str | Path, seed: int, folds) -> tuple[float, float] | None:
+    """RMSE of folders a and b on the same seed and folds (shared eval_ok photographs), or None if either is missing."""
+    da, db = _rows(Path(a), seed, folds), _rows(Path(b), seed, folds)
+    if da is None or db is None:
+        return None
+    ids = da.index.intersection(db.index)
+    r = lambda d: float(np.sqrt(((d.loc[ids, "pred"] - d.loc[ids, "usability"]) ** 2).mean()))  # noqa: E731
+    return r(da), r(db)

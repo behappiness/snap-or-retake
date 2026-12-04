@@ -22,6 +22,8 @@ timm==1.0.31
 huggingface_hub==2.4.0
 transformers==5.24.0
 safetensors==0.8.0
+einops==0.8.2              # C-RADIO (T36): its Hugging Face code imports both
+open_clip_torch==4.2.2
 
 jupyterlab==4.6.6
 ipywidgets==8.1.9
