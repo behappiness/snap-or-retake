@@ -1,0 +1,103 @@
+"""Hand checks of the SAM page masks in Label Studio, training photographs only.
+
+    python scripts/label_masks.py prepare      # images + tasks for Label Studio (data/work/labelstudio)
+    python scripts/label_masks.py read         # the export -> data/work/labelstudio/marks.csv
+
+Test photographs are never shown: hand-marking them would be hand-labelling
+test images (README, section 3). The marks tune scripts/page_mask_sam.py's
+settings and measure them; a model never reads them.
+
+prepare: each training photograph at 1024 px with its mask outline (red:
+confident, yellow: uncertain), the background left as it is. The first 200
+tasks are a stratified sample that answers three questions: are the masks
+that fail only the edge-support check good (80), how bad are the other
+uncertain ones (60), how many confident masks are wrong (60). The rest of
+the training photographs follow, in random order.
+
+read: one row per marked photograph: verdict (good / bad / no page),
+problems, and the page's corners if drawn (fractions of width and height).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+ROOT = Path("data/work/labelstudio")
+MASKS = Path("data/work/mask_sam")
+
+
+def fails(d: pd.DataFrame) -> pd.DataFrame:
+    """Which trust checks of page_mask_sam.py (default settings) each mask fails."""
+    return pd.DataFrame({"corners": d.corners != 4, "support": d.support < 0.6, "frame": d.frame > 0.25,
+                         "aspect": ~d.aspect.between(1.1, 1.9), "paper": d.paper < 0.6, "text": d.text < 0.5})
+
+
+def prepare() -> None:
+    d = pd.read_csv(MASKS / "train_512.csv").set_index("image_id")
+    f = fails(d)
+    only_support = (~d.confident) & f["support"] & (f.sum(axis=1) == 1)
+    groups = {"uncertain: edge support only": d.index[only_support],
+              "uncertain: other checks": d.index[~d.confident & ~only_support],
+              "confident": d.index[d.confident]}
+    rng = np.random.default_rng(0)
+    first = []
+    for (name, ids), n in zip(groups.items(), (80, 60, 60), strict=True):
+        first += [(i, name) for i in rng.choice(ids, size=min(n, len(ids)), replace=False)]
+    rng.shuffle(first)
+    seen = {i for i, _ in first}
+    rest = [(i, "rest") for i in rng.permutation(d.index) if i not in seen]
+    out = ROOT / "files" / "images"
+    out.mkdir(parents=True, exist_ok=True)
+    tasks = []
+    for i, group in first + rest:
+        dst = out / f"{i}.jpg"
+        if not dst.exists():
+            im = cv2.imread(f"data/raw/train/{i}.jpg")
+            s = 1024 / max(im.shape[:2])
+            im = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+            m = cv2.imread(str(MASKS / "train_512" / f"{i}.png"), cv2.IMREAD_GRAYSCALE)
+            m = cv2.resize(m, (im.shape[1], im.shape[0]), interpolation=cv2.INTER_NEAREST)
+            cnts, _ = cv2.findContours((m > 0).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            cv2.drawContours(im, cnts, -1, (0, 0, 255) if d.at[i, "confident"] else (0, 220, 255), 2)
+            cv2.imwrite(str(dst), im, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        failed = ", ".join(c for c in f.columns if f.at[i, c]) or "none"
+        tasks.append({"data": {"image": f"/data/local-files/?d=images/{i}.jpg", "image_id": i, "group": group,
+                               "info": f"{i} | {'confident' if d.at[i, 'confident'] else 'uncertain'} "
+                                       f"(fails: {failed}) | page share {d.at[i, 'share']:.2f}"}})
+    (ROOT / "tasks.json").write_text(json.dumps(tasks))
+    print(f"{len(tasks)} tasks ({len(first)} in the sample first) -> {ROOT / 'tasks.json'}")
+
+
+def read() -> None:
+    rows = []
+    for t in json.loads((ROOT / "export.json").read_text()):
+        for ann in t.get("annotations", []):
+            if ann.get("was_cancelled"):
+                continue
+            r = {"image_id": t["data"]["image_id"], "group": t["data"]["group"], "verdict": None, "problems": "",
+                 "corners": None}
+            for res in ann["result"]:
+                v = res["value"]
+                if res["from_name"] == "verdict":
+                    r["verdict"] = v["choices"][0]
+                elif res["from_name"] == "problem":
+                    r["problems"] = ";".join(v["choices"])
+                elif res["from_name"] == "page":
+                    r["corners"] = json.dumps([[x / 100, y / 100] for x, y in v["points"]])
+            rows.append(r)
+    m = pd.DataFrame(rows)
+    m.to_csv(ROOT / "marks.csv", index=False)
+    print(f"{len(m)} marked photographs -> {ROOT / 'marks.csv'}")
+    if len(m):
+        print(pd.crosstab(m["group"], m["verdict"], margins=True).to_string())
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("step", choices=["prepare", "read"])
+    {"prepare": prepare, "read": read}[ap.parse_args().step]()
