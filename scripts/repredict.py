@@ -69,6 +69,7 @@ def main() -> None:
         ok = rows["eval_ok"] == 1
         print(f"{dst.name}: RMSE {((rows.loc[ok, 'pred'] - rows.loc[ok, 'usability']) ** 2).mean() ** 0.5:.4f}", flush=True)
     save_config(cfg, a.out / "config.yaml")
+    (a.out / "ref.txt").write_text(f"{a.src}\n")       # compared with its source (scripts/promote.py)
     print(f"-> {a.out}; python scripts/compare.py {a.src} {a.out}")
 
 

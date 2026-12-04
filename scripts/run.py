@@ -67,6 +67,8 @@ def main() -> None:
         if old != resolved:
             raise SystemExit(f"{saved} differs from {a.config}: another experiment lives there (--force to mix)")
     save_config(resolved, saved)
+    if a.ref:
+        (a.out / "ref.txt").write_text(f"{a.ref}\n")    # for scripts/promote.py
 
     decision = a.out / "decision.txt"
     if decision.exists() and not a.full:

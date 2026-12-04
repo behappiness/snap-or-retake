@@ -1,0 +1,7 @@
+# T36 vs proxy: C-RADIOv3-B (NVIDIA Open Model License, commercial use allowed) instead of
+# ConvNeXt-T. Two changes, reported as such: the backbone, and the ViT recipe it needs
+# (lr 5e-5 as the DINOv2 runs, batch 8 x 2 accumulation for memory; no layer decay,
+# which the Hugging Face wrapper does not support).
+base: ../proxy.yaml
+model: {name: nvidia/C-RADIOv3-B, source: hf, drop_path: 0.0}
+train: {lr: 5.0e-5, batch_size: 8, accum: 2}
