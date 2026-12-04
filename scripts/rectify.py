@@ -1,6 +1,9 @@
 """Rectify every photograph to the page it shows: what the labelling pipeline gave Tesseract.
 
     python scripts/rectify.py [--height 1448] [--splits train test] [--out data/work/rect] [--sheet N]
+    python scripts/rectify.py --corners sam --out data/work/rect_sam              # T3
+    python scripts/rectify.py --height 2339 --format npy --out data/work/rect200  # T6: 200 dpi A4
+    python scripts/rectify.py --mode crop --corners sam --out data/work/crop      # T8
 
 The labeller (lab 1) found the four corner markers, warped the page to a flat
 A4 and only then ran the OCR, so the camera angle, the perspective and the
@@ -14,7 +17,16 @@ at full resolution with area-preserving interpolation; the page's longer side
 becomes its height. Which way up the page lies is not known (no markers), so
 models trained on these pages should see 180-degree turns as augmentation.
 
-Writes <out>/<split>_<height>/<image_id>.jpg (grey, quality 95) and
+--corners sam (T3) takes the four corners from the Segment Anything page
+mask (data/work/mask_sam, scripts/page_mask_sam.py) instead of the Otsu
+region, with the same quad / rect fallback; an uncertain or missing mask
+falls back to Otsu. --mode crop (T8) does not warp: the axis-aligned
+bounding box of the four corners (plus 2 % margin) is cut out and scaled
+so that its longer side is `height`; the page keeps its perspective and the
+model sees the camera's own pixels. --format npy (T6, lossless; read
+faster than a large JPEG) instead of jpg.
+
+Writes <out>/<split>_<height>/<image_id>.<format> (grey; jpg quality 95) and
 <out>/<split>_<height>.csv with the corners, the page's share of the frame
 and how it was found (quad / rect). --sheet N also writes a contact sheet of
 N photographs with the detected outline for checking by eye. Each photograph
@@ -50,15 +62,32 @@ def find_page(grey: np.ndarray) -> tuple[np.ndarray, str, float]:
     blur = cv2.GaussianBlur(small, (0, 0), 3)
     _, mask = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))   # text and stains inside
+    return corners_of(mask, 1 / s, (h, w))
+
+
+def find_page_sam(grey: np.ndarray, mask_path: Path) -> tuple[np.ndarray, str, float]:
+    """T3: the corners of the SAM page mask; Otsu when the mask is missing, uncertain (200) or empty."""
+    m = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE) if mask_path.exists() else None
+    if m is None or (m == 200).any() or (m == 255).mean() < 0.05:
+        q, method, share = find_page(grey)
+        return q, f"otsu_{method}", share
+    h, w = grey.shape
+    q, method, share = corners_of(((m == 255) * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w))
+    return q, f"sam_{method}", share
+
+
+def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int]) -> tuple[np.ndarray, str, float]:
+    """Four corners (full-resolution coordinates) of the largest bright region of a small binary mask."""
+    h, w = shape
     cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    full = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
     if not cnts:
-        return np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32), "frame", 1.0
+        return full, "frame", 1.0
     c = max(cnts, key=cv2.contourArea)
-    sh, sw = small.shape
+    sh, sw = mask.shape
     area = cv2.contourArea(c) / (sh * sw)
     x, y, bw, bh = cv2.boundingRect(c)
     touches = (x <= 2) + (y <= 2) + (x + bw >= sw - 3) + (y + bh >= sh - 3)
-    full = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
     if area < 0.15 or touches >= 3:
         # the page fills the photograph (or none was found): nothing to rectify
         return full, "frame", float(area)
@@ -68,12 +97,12 @@ def find_page(grey: np.ndarray) -> tuple[np.ndarray, str, float]:
         if len(ap) == 4 and cv2.isContourConvex(ap) and cv2.contourArea(ap) > 0.85 * cv2.contourArea(hull):
             q = order(ap.reshape(4, 2).astype(np.float32))
             if plausible(q):
-                return order(q / s), "quad", float(area)
+                return order(q * scale), "quad", float(area)
             break
     # no clean quadrilateral (a corner held by a hand, a page cut by the frame):
     # the rotated bounding rectangle of the page region, a crop without shear
     q = order(cv2.boxPoints(cv2.minAreaRect(c)).astype(np.float32))
-    return order(q / s), "rect", float(area)
+    return order(q * scale), "rect", float(area)
 
 
 def plausible(q: np.ndarray) -> bool:
@@ -105,6 +134,21 @@ def warp(grey: np.ndarray, quad: np.ndarray, height: int) -> np.ndarray:
     return cv2.warpPerspective(grey, m, (width, height), flags=cv2.INTER_AREA, borderValue=128)
 
 
+def crop(grey: np.ndarray, quad: np.ndarray, height: int, margin: float = 0.02) -> np.ndarray:
+    """T8: the bounding box of the corners plus a margin, no warp, longer side scaled to `height`."""
+    h, w = grey.shape
+    x0, y0 = quad.min(0)
+    x1, y1 = quad.max(0)
+    mx, my = margin * (x1 - x0), margin * (y1 - y0)
+    x0, y0 = int(max(0, x0 - mx)), int(max(0, y0 - my))
+    x1, y1 = int(min(w, x1 + mx)), int(min(h, y1 + my))
+    c = grey[y0:y1, x0:x1]
+    if c.shape[1] > c.shape[0]:                    # sideways: the longer side becomes the height
+        c = np.ascontiguousarray(np.rot90(c))
+    s = height / c.shape[0]
+    return cv2.resize(c, (max(1, round(c.shape[1] * s)), height), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--height", type=int, default=1448)
@@ -112,6 +156,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("data/work/rect"))
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--sheet", type=int, default=0, help="write a contact sheet of N photographs and stop")
+    ap.add_argument("--corners", default="otsu", choices=["otsu", "sam"], help="T3: where the corners come from")
+    ap.add_argument("--mode", default="warp", choices=["warp", "crop"], help="T8: warp to A4, or crop the bbox")
+    ap.add_argument("--format", default="jpg", choices=["jpg", "npy"], help="T6: npy is lossless")
     a = ap.parse_args()
     raw = Path("data/raw")
     for split in a.splits:
@@ -123,12 +170,18 @@ def main() -> None:
 
         def one(i):
             grey = cv2.imread(str(raw / split / f"{i}.jpg"), cv2.IMREAD_GRAYSCALE)
-            quad, method, share = find_page(grey)
-            page = warp(grey, quad, a.height)
+            if a.corners == "sam":
+                quad, method, share = find_page_sam(grey, Path("data/work/mask_sam") / f"{split}_512" / f"{i}.png")
+            else:
+                quad, method, share = find_page(grey)
+            page = warp(grey, quad, a.height) if a.mode == "warp" else crop(grey, quad, a.height)
             row = {"image_id": i, "method": method, "share": share,
                    **{f"c{k}": float(v) for k, v in enumerate(quad.ravel())}}
             if not a.sheet:
-                cv2.imwrite(str(dst / f"{i}.jpg"), page, [cv2.IMWRITE_JPEG_QUALITY, 95])
+                if a.format == "npy":
+                    np.save(dst / f"{i}.npy", page)
+                else:
+                    cv2.imwrite(str(dst / f"{i}.jpg"), page, [cv2.IMWRITE_JPEG_QUALITY, 95])
                 return row, None, None, None          # keep nothing large in memory
             return row, grey, quad, page
 
@@ -144,7 +197,7 @@ def main() -> None:
                 cv2.polylines(g, [q], True, (0, 0, 255), 2)
                 canvas = np.full((256, 256 + 182, 3), 255, np.uint8)
                 canvas[:g.shape[0], :g.shape[1]] = g
-                p = cv2.cvtColor(cv2.resize(page, (181, 256)), cv2.COLOR_GRAY2BGR)
+                p = cv2.cvtColor(cv2.resize(page, (181, 256)), cv2.COLOR_GRAY2BGR)   # crop: squeezed for display
                 canvas[:, 257:] = p
                 tiles.append(canvas)
             rows = [np.hstack(tiles[k:k + 4]) for k in range(0, len(tiles) - len(tiles) % 4, 4)]

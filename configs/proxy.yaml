@@ -1,0 +1,26 @@
+# The proxy for trick experiments (TRICKS.md): EXPERIMENTS.md row 11 without
+# pseudo-labels. ConvNeXt-T at 768 px on the 1024 px reference copies, average
+# and maximum pooling, 12 epochs; ~21 s per epoch on one GPU, so one trick
+# (3 seeds x 4 folds) takes about an hour. Every trick is off (configs/defaults.yaml);
+# a trick config is `base: ../proxy.yaml` plus the one switch it tests:
+#   python scripts/run.py configs/tricks/T47_swa.yaml models/tricks/T47_swa
+#   python scripts/compare.py models/tricks/proxy models/tricks/T47_swa
+seeds: [42, 1, 2]
+
+data:
+  work: data/work/reference
+  cache_size: 1024
+  image_size: 768
+
+model:
+  name: convnext_tiny.fb_in22k_ft_in1k_384   # timm, Apache-2.0
+  pool: avgmax
+  drop_path: 0.1
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 1.0e-4
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16

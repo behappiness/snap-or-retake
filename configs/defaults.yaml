@@ -1,0 +1,108 @@
+# Every setting the code reads, with its default. An experiment config names a
+# parent with `base:` and states only what it changes; src/config.py merges
+# defaults <- base chain <- the experiment and rejects any key that is not
+# listed here, so a misspelt switch fails before training starts.
+#
+# Every trick (T<nn>, see TRICKS.md) is OFF here. The resolved config of a run
+# is saved next to its checkpoints (models/<x>/config.yaml), so a run can be
+# read from its config alone.
+#
+# Free-form sections (their own validation lives in the code that reads them):
+# model.timm_kwargs, train.bgaug (src/bgaug.py), train.aux, train.rank,
+# train.damage, train.colour_jitter, train.pseudo, data.views, data.tiles,
+# data.side_features, data.mask_background, train.mixup, train.sampling,
+# train.swa, train.sam, train.distill (src/tricks.py), predict.adapt (src/adapt.py).
+
+seeds: [42, 1, 2]            # T49: every experiment runs every seed (scripts/run.py); a legacy config's `seed` means [seed]
+
+data:
+  raw: data/raw
+  work: data/work/reference  # cache folder: reference (1024 colour jpg), native (2048 grey npy), rect, rect_sam, crop, ...
+  cache_size: 1024
+  cache_format: jpg          # jpg | npy
+  cache_kind: null           # prepare.py only (sharp)
+  source_work: null          # prepare.py only
+  image_size: 768            # an int (square letterbox) or [height, width]
+  channels: 1                # 1 grey | 3 colour
+  input: plain               # plain | sharpness (3-channel sharpness page, row 16)
+  page_mask: sam             # T22 where the page is, for bgaug / mask channel / background fill: sam | full (the whole image is page: rectified caches) | none
+  use_uncertain_masks: false # masks the SAM pipeline marked uncertain (200) count as page masks
+  extra_channels: []         # T12 extra input channels after the grey one: textmap, mask
+  mask_background: null      # T16 {fill: 128, margin: 0.002}: everything outside the (grown) page mask set to one grey
+  side_features: null        # T14 {files: [csv, ...], columns: [...] or null (all numeric), slog: true}: per-photo numbers into the head
+  views: null                # T15 a list of views, each a dict overriding data keys (work, cache_size, image_size, ...)
+  tiles: null                # T9 {size: 384, k: 8, score: std | blackhat (T10), source: null (= work)}
+
+split:
+  column: group_strict
+  n_folds: 4
+
+model:
+  name: smallcnn
+  pretrained: true
+  source: timm               # T36 timm | hf (Hugging Face AutoModel)
+  pool: avg                  # avg | avgmax | gem | attn (T39 gated attention over positions) | textattn (T39 attention weighted by a text map)
+  layers: null               # T40 extra backbone stages / blocks to pool and concatenate, e.g. [-2, -3]
+  head: {kind: sigmoid, n_bins: 10, sigma: 0.05}   # T31 sigmoid | bins (softmax over bins, prediction = expectation)
+  finetune: {mode: full, rank: 8, alpha: 16, last_n: 0, targets: null, train_norms: true}   # T41 full | lora | last_n (train only the last n stages/blocks)
+  streams: shared            # T15 shared | separate backbones for the views
+  dropout: 0.0
+  drop_path: 0.0
+  grad_checkpointing: false
+  freeze: none
+  timm_kwargs: {}
+  widths: null               # smallcnn (labs)
+  stem_stride: null
+  stem_kernel: null
+  norm: batch
+  block: plain
+  hidden: null               # mlp (lab 3)
+
+train:
+  epochs: 12
+  batch_size: 16
+  val_batch_size: null
+  lr: 1.0e-4
+  backbone_lr: 1.0
+  layer_decay: null
+  weight_decay: 0.05
+  warmup: 0.1
+  optimizer: adamw           # adamw | muon
+  muon_lr: 0.02
+  muon_wd: 0.0
+  accum: 1
+  amp: true
+  channels_last: false
+  num_workers: 5
+  max_shift: 0
+  augment: safe              # safe | none | jitter | blur (the last two corrupt the label: labs only)
+  rotate: none               # none | 90 | 180
+  colour_jitter: null
+  damage: null
+  bgaug: null                # page-aware augmentation (src/bgaug.py); T24 lives in it as `perspective`
+  mixup: null                # T25 {p: 0.5, alpha: 0.4, sigma: 0.1}: C-Mixup, partners drawn by label similarity
+  loss: mse                  # mse | huber | bce
+  target: {transform: none, k: 20.0}   # T32 none | sqrt | log: the network learns f(usability), predicts f^-1
+  extra_losses: {pair_rank: 0.0, margin: 0.05, plcc: 0.0}   # T30 weights of a pairwise ranking and a correlation loss
+  sampling: null             # T33/T34 {eval_ok0: 1.0, label_power: 0.0, adv_power: 0.0, adv_file: data/work/adv.csv}
+  ema: 0.0
+  swa: null                  # T47 {start: 0.75}: average the weights of every epoch from this share of training on
+  sam: null                  # T48 {rho: 0.05, adaptive: false}: sharpness-aware minimisation
+  init_from: null            # T50 a model folder: start each fold/seed from its checkpoint (progressive resizing)
+  distill: null              # T53 {teacher: <oof csv or blend yaml>, alpha: 0.5}: train targets mixed with a teacher's OOF
+  select: last               # last | inner | best
+  shuffle_labels: false
+  lp_epochs: 0
+  lp_lr: 1.0e-3
+  aux: null
+  rank: null
+  pseudo: null               # {dir: data/work/pseudo/<x>, frac: 1.0}
+
+predict:
+  tta: []                    # T60 for the saved validation predictions and test predictions: mirror, rot180, shift, scale
+  tta_shift: 16              # px for `shift`
+  tta_scales: [0.9, 1.1]     # for `scale`
+  adapt: null                # T58 {steps: 1, lr: 1.0e-4, views: [mirror, shift], params: norm}: per-photo adaptation (src/adapt.py)
+
+wandb:
+  project: snap-or-retake

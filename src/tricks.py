@@ -1,0 +1,265 @@
+"""Training-step tricks (TRICKS.md), each driven by one config section and off by default.
+
+  T25 Mixup          train.mixup      C-Mixup: images and labels mixed with partners of similar label
+  T30 ExtraLosses    train.extra_losses  pairwise ranking and correlation (PLCC) losses on the batch
+  T33/T34 sample_weights  train.sampling  eval_ok=0 rows, rare labels, test-like photographs drawn more or less
+  T47 SWA            train.swa        the average of the weights at the end of the last epochs
+  T48 SAM            train.sam        sharpness-aware minimisation (Foret et al. 2021; ASAM with adaptive)
+  T50 init_from      train.init_from  start from an earlier experiment's checkpoint of the same fold
+  T53 distill_targets train.distill   training labels pulled towards a teacher's out-of-fold predictions
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.nn as nn
+
+from src.data import TARGET
+
+
+def _check(d: dict, known: set, where: str) -> dict:
+    unknown = set(d) - known
+    if unknown:
+        raise ValueError(f"{where}: unknown keys {sorted(unknown)}; known: {sorted(known)}")
+    return d
+
+
+def tree_mix(x, j: torch.Tensor, lam: torch.Tensor):
+    """lam * x + (1 - lam) * x[j] for a tensor or a dict/tuple of tensors (images and side features)."""
+    if isinstance(x, dict):
+        return {k: tree_mix(v, j, lam) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return type(x)(tree_mix(v, j, lam) for v in x)
+    shape = (-1,) + (1,) * (x.ndim - 1)
+    lm = lam.view(shape).to(x.dtype)
+    return lm * x + (1 - lm) * x[j]
+
+
+class Mixup:
+    """T25: C-Mixup (Yao et al. 2022) for regression.
+
+    Each example's partner is drawn from the batch with probability
+    proportional to exp(-(y_i - y_j)^2 / (2 sigma^2)), so only photographs of
+    similar usability are blended; the label is blended with the same weight.
+    Blending two photographs changes the very thing the label measures, so
+    this is a test of whether the regulariser outweighs that.
+    """
+
+    def __init__(self, c: dict):
+        c = _check(dict(c), {"p", "alpha", "sigma"}, "train.mixup")
+        self.p, self.alpha, self.sigma = float(c.get("p", 0.5)), float(c.get("alpha", 0.4)), float(c.get("sigma", 0.1))
+
+    def __call__(self, x, y: torch.Tensor):
+        if np.random.rand() >= self.p or len(y) < 2:
+            return x, y
+        d = (y[:, None] - y[None, :]) ** 2
+        w = torch.exp(-d / (2 * self.sigma ** 2))
+        w.fill_diagonal_(0)
+        w = w + 1e-8
+        j = torch.multinomial(w / w.sum(1, keepdim=True), 1).squeeze(1)
+        lam = torch.from_numpy(np.random.beta(self.alpha, self.alpha, len(y)).astype(np.float32)).to(y.device)
+        return tree_mix(x, j, lam), lam * y + (1 - lam) * y[j]
+
+
+class ExtraLosses:
+    """T30: losses on the batch's predictions p (usability) against labels y, added to the main loss.
+
+    pair_rank  hinge on every pair whose labels differ by more than `margin`:
+               the better photograph must be predicted at least `margin` higher
+    plcc       1 - Pearson correlation of predictions and labels (as in image-quality work)
+    """
+
+    def __init__(self, c: dict):
+        c = _check(dict(c), {"pair_rank", "margin", "plcc"}, "train.extra_losses")
+        self.rank, self.margin, self.plcc = (float(c.get("pair_rank", 0.0)), float(c.get("margin", 0.05)),
+                                             float(c.get("plcc", 0.0)))
+        self.active = self.rank > 0 or self.plcc > 0
+
+    def __call__(self, p: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        loss = p.new_zeros(())
+        if self.rank > 0:
+            dy = y[:, None] - y[None, :]
+            dp = p[:, None] - p[None, :]
+            m = dy.abs() > self.margin
+            if m.any():
+                loss = loss + self.rank * torch.relu(self.margin - torch.sign(dy) * dp)[m].mean()
+        if self.plcc > 0 and len(p) > 2:
+            pc, yc = p - p.mean(), y - y.mean()
+            r = (pc * yc).sum() / (pc.norm() * yc.norm() + 1e-8)
+            loss = loss + self.plcc * (1 - r)
+        return loss
+
+
+def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray:
+    """T33/T34: how often each training photograph is drawn, mean 1 over the labelled rows.
+
+    eval_ok0     factor for the photographs with eval_ok = 0 (0 leaves them out)
+    label_power  w ~ density(label)^-power: rare (mostly low) usabilities drawn more
+    adv_power    w ~ (p / (1 - p))^power with p the adversarial-validation probability
+                 of looking like a test photograph (scripts/adv_val.py, adv_file)
+    pseudo       factor for the pseudo-labelled test photographs (after the labelled ones)
+    """
+    c = _check(dict(c), {"eval_ok0", "label_power", "adv_power", "adv_file", "pseudo"}, "train.sampling")
+    w = np.ones(len(rows))
+    w[rows["eval_ok"].to_numpy() == 0] *= float(c.get("eval_ok0", 1.0))
+    lp = float(c.get("label_power", 0.0))
+    if lp:
+        y = rows[TARGET].to_numpy()
+        hist, edges = np.histogram(y, bins=10, range=(0, 1))
+        dens = hist[np.clip(np.digitize(y, edges[1:-1]), 0, 9)] / len(y)
+        w *= np.maximum(dens, 1e-3) ** -lp
+    ap = float(c.get("adv_power", 0.0))
+    if ap:
+        adv = pd.read_csv(c.get("adv_file", "data/work/adv.csv")).set_index("image_id")["p_test"]
+        p = adv.reindex(rows["image_id"]).fillna(adv.median()).clip(1e-3, 1 - 1e-3).to_numpy()
+        w *= (p / (1 - p)) ** ap
+    w = w / max(w[w > 0].mean(), 1e-12) if (w > 0).any() else w
+    return np.concatenate([w, np.full(n_pseudo, float(c.get("pseudo", 1.0)))])
+
+
+class SWA:
+    """T47: the uniform average of the weights at the end of every epoch from `start` (a share of training) on.
+
+    Networks with BatchNorm get their running statistics recomputed for the
+    averaged weights with one pass over the training data.
+    """
+
+    def __init__(self, c: dict, epochs: int):
+        c = _check(dict(c), {"start"}, "train.swa")
+        self.first = max(1, int(np.ceil(float(c.get("start", 0.75)) * epochs)))
+        self.avg, self.n = None, 0
+
+    @torch.no_grad()
+    def update(self, model: nn.Module, epoch: int) -> None:
+        if epoch < self.first:
+            return
+        sd = {k: v.detach().float().clone() for k, v in model.state_dict().items() if v.is_floating_point()}
+        if self.avg is None:
+            self.avg = sd
+        else:
+            for k, v in sd.items():
+                self.avg[k].mul_(self.n / (self.n + 1)).add_(v, alpha=1 / (self.n + 1))
+        self.n += 1
+
+    @torch.no_grad()
+    def apply(self, model: nn.Module, loader, dev, amp: bool) -> None:
+        cur = model.state_dict()
+        model.load_state_dict({k: (self.avg[k].to(cur[k].dtype) if k in self.avg else v) for k, v in cur.items()})
+        bns = [m for m in model.modules() if isinstance(m, nn.modules.batchnorm._BatchNorm)]
+        if not bns:
+            return
+        from src.config import autocast
+        from src.evaluate import to_device
+        for m in bns:
+            m.reset_running_stats()
+            m.momentum = None                     # a cumulative average over the pass
+        model.train()
+        for x, _ in loader:
+            with autocast(dev, amp):
+                model(to_device(x, dev))
+        model.eval()
+
+
+class SAM:
+    """T48: sharpness-aware minimisation. `ascend` moves the weights to the worst point within rho
+    (along the gradient), the caller recomputes the gradient there, `descend` moves back before the
+    optimiser steps with that gradient. adaptive: ASAM (Kwon et al. 2021), the step scaled by |w|."""
+
+    def __init__(self, c: dict):
+        c = _check(dict(c), {"rho", "adaptive"}, "train.sam")
+        self.rho, self.adaptive = float(c.get("rho", 0.05)), bool(c.get("adaptive", False))
+        self.eps: dict = {}
+
+    @torch.no_grad()
+    def ascend(self, model: nn.Module) -> None:
+        ps = [p for p in model.parameters() if p.grad is not None]
+        scale = [(p.abs() if self.adaptive else torch.ones_like(p)) for p in ps]
+        norm = torch.norm(torch.stack([(s * p.grad).norm(2) for s, p in zip(scale, ps, strict=True)]), 2)
+        self.eps = {}
+        for s, p in zip(scale, ps, strict=True):
+            e = (s ** 2 if self.adaptive else 1.0) * p.grad * (self.rho / (norm + 1e-12))
+            p.add_(e)
+            self.eps[p] = e
+
+    @torch.no_grad()
+    def descend(self, model: nn.Module) -> None:
+        for p, e in self.eps.items():
+            p.sub_(e)
+        self.eps = {}
+
+
+def init_from(model: nn.Module, folder: str, fold, seed: int) -> None:
+    """T50: load the checkpoint of the same fold (same seed if there is one) from `folder`.
+
+    A fold-k checkpoint never saw fold k, so starting fold k from it leaks
+    nothing. ViT position embeddings are resampled to this run's grid
+    (progressive resizing); keys that do not fit are left as initialised.
+    """
+    from src.model import legacy_keys
+    folder = Path(folder)
+    cks = sorted(folder.glob(f"*_fold{fold}_seed{seed}.pt")) or sorted(folder.glob(f"*_fold{fold}_seed*.pt"))
+    if not cks:
+        raise SystemExit(f"train.init_from: no checkpoint of fold {fold} in {folder}")
+    sd = legacy_keys(torch.load(cks[0], map_location="cpu", weights_only=False)["state_dict"])
+    own = model.state_dict()
+    out, skipped = {}, []
+    for k, v in sd.items():
+        if k not in own:
+            skipped.append(k)
+            continue
+        if v.shape != own[k].shape and k.endswith("pos_embed"):
+            v = _resample_pos_embed(model, k, v, own[k])
+        if v.shape != own[k].shape:
+            skipped.append(k)
+            continue
+        out[k] = v
+    model.load_state_dict(out, strict=False)
+    print(f"init_from {cks[0].name}: {len(out)} tensors loaded, {len(skipped)} skipped"
+          + (f" ({skipped[:4]}...)" if skipped else ""))
+
+
+def _resample_pos_embed(model, key: str, v: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    from timm.layers import resample_abs_pos_embed
+    bb = model.get_submodule(key.rsplit(".", 1)[0])
+    n_prefix = 0 if getattr(bb, "no_embed_class", False) else getattr(bb, "num_prefix_tokens", 0)
+    grid = bb.patch_embed.grid_size
+    old_n = v.shape[1] - n_prefix
+    side = int(round(old_n ** 0.5))
+    old_grid = (side, old_n // side) if side * (old_n // side) == old_n else None
+    return resample_abs_pos_embed(v, new_size=list(grid), old_size=old_grid, num_prefix_tokens=n_prefix)
+
+
+def teacher_oof(spec: str) -> pd.Series:
+    """Out-of-fold predictions by image_id from a model folder (seed mean), a csv (image_id, pred) or a blend yaml."""
+    p = Path(spec)
+    if p.is_dir():
+        from src.results import oof_mean
+        return oof_mean(p, eval_ok=False)["pred"]
+    if p.suffix == ".csv":
+        return pd.read_csv(p).set_index("image_id")["pred"]
+    if p.suffix in (".yaml", ".yml"):
+        from src.blend import Blend
+        return Blend.from_yaml(p).oof()["pred"]
+    raise SystemExit(f"train.distill.teacher: {spec} is not a folder, csv or blend yaml")
+
+
+def distill_targets(tr: pd.DataFrame, c: dict) -> pd.DataFrame:
+    """T53: label <- (1 - alpha) label + alpha teacher, on the training rows.
+
+    The teacher's out-of-fold prediction of a training photograph in fold j
+    comes from a model that was trained on the other folds, the student's
+    validation fold among them: a mild leak (as in stacking), so a distilled
+    student's OOF is somewhat optimistic. The honest test is the hand-in model
+    (fold `all`) on the leaderboard, or a teacher fitted without the fold.
+    """
+    c = _check(dict(c), {"teacher", "alpha"}, "train.distill")
+    teach = teacher_oof(c["teacher"]).reindex(tr["image_id"])
+    a = float(c.get("alpha", 0.5))
+    y = tr[TARGET].to_numpy(np.float32)
+    tv = teach.to_numpy(np.float32)
+    mixed = np.where(np.isfinite(tv), (1 - a) * y + a * tv, y)
+    print(f"distill: {int(np.isfinite(tv).sum())} training labels mixed with {c['teacher']} (alpha {a})")
+    return tr.assign(**{TARGET: mixed})

@@ -1,0 +1,9 @@
+# The 29 Nov best blend (OOF 0.1024, public 0.12544): photo-view mean and rect-view mean, 50/50.
+groups:
+  photo: [models/n_dinov2_b_644_pseudo, models/d_dinov2_ld, models/d_dinov2_b_868,
+          models/d_dinov2_l_644, models/d_dinov2_b_868_ld, models/d_dinov2_ld_rgbj]
+  rect:  [models/d_dinov2_ld_rect644, models/d_dinov2_ld_rect, models/d_dinov2_ld_rect1092,
+          models/d_dinov2_ld_rect_s1, models/d_dinov2_ld_rect1092_s1]
+method: fixed
+weights: {photo: 0.5, rect: 0.5}
+calibrate: null

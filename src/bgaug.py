@@ -26,6 +26,12 @@ The edits, each with a probability and its own parameters (`AugConfig`):
                 cache's resolution, before the network's downscale, so the
                 resampling blur shrinks with the downscale
     brightness  one factor for the whole image
+    perspective T24, off by default (p 0): a mild random homography of the
+                whole photograph, rescaled so that the page keeps its area
+                (so its pixels per character stay about the same); dropped
+                when it would push the page out of the frame. It breaks the
+                "nothing is resized" invariant locally (one side of the page
+                grows, the other shrinks), hence a label risk to measure
 
 The page masks come from scripts/page_mask_sam.py (Segment Anything, offline);
 prediction never needs them. A photograph without a mask, or with one the
@@ -41,6 +47,7 @@ Config, under `train.bgaug` (every key optional; unknown keys are errors):
       place: {rotate_p: 0.5, angle: [-180, 180], move_p: 0.2, tries: 4,
               border: {replicate: 1, constant: 1}, fill: [30, 220]}
       brightness: {p: 1.0, factor: [0.9, 1.1]}
+      perspective: {p: 0.0, strength: 0.04}
 """
 from __future__ import annotations
 
@@ -99,16 +106,27 @@ class BrightnessConfig:
 
 
 @dataclass(frozen=True)
+class PerspectiveConfig:
+    # T24: a mild homography of the whole photograph. It changes how many pixels
+    # parts of the page get, so the page's area is held constant and the
+    # default strength is small; p = 0 (off) unless a config asks.
+    p: float = 0.0
+    strength: float = 0.04                # corner displacement, as a share of the long side
+
+
+@dataclass(frozen=True)
 class AugConfig:
     background: BackgroundConfig = BackgroundConfig()
     place: PlaceConfig = PlaceConfig()
     brightness: BrightnessConfig = BrightnessConfig()
+    perspective: PerspectiveConfig = PerspectiveConfig()
 
     @classmethod
     def from_dict(cls, d: Mapping | None) -> AugConfig:
         """The config from YAML: every key optional; unknown keys and impossible values are errors."""
         d = dict(d or {})
-        sections = {"background": BackgroundConfig, "place": PlaceConfig, "brightness": BrightnessConfig}
+        sections = {"background": BackgroundConfig, "place": PlaceConfig, "brightness": BrightnessConfig,
+                    "perspective": PerspectiveConfig}
         _reject_unknown(d, sections, "bgaug")
         return cls(**{name: _section(kind, d.get(name, {}), f"bgaug.{name}") for name, kind in sections.items()})
 
@@ -208,9 +226,18 @@ def place(x: np.ndarray, page: np.ndarray, angle: float, rng: Rng, c: PlaceConfi
     a border mode drawn from `c.border`. Returns (image, page mask), or None
     if the page turned this way does not fit.
     """
-    h, w = page.shape
+    return place_with(x, page, page, angle, rng, c)
+
+
+def move_mask(m: np.ndarray, rot: np.ndarray, side: int) -> np.ndarray:
+    return cv2.warpAffine(m.astype(np.uint8), rot, (side, side), flags=cv2.INTER_NEAREST, borderValue=0).astype(bool)
+
+
+def place_with(x: np.ndarray, safe: np.ndarray, page: np.ndarray, angle: float, rng: Rng, c: PlaceConfig):
+    """`place` on the grown mask `safe`, also moving the page mask itself: (image, page) or None."""
+    h, w = safe.shape
     side = max(h, w)
-    y0, y1, x0, x1 = _bbox(page)
+    y0, y1, x0, x1 = _bbox(safe)
     rot = cv2.getRotationMatrix2D(((x0 + x1) / 2, (y0 + y1) / 2), angle, 1.0)
     box = np.array([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], np.float32)
     corners = cv2.transform(box, rot)[0]
@@ -220,8 +247,31 @@ def place(x: np.ndarray, page: np.ndarray, angle: float, rng: Rng, c: PlaceConfi
     rot[:, 2] += rng.uniform([0, 0], side - (hi - lo)) - lo
     out = cv2.warpAffine(x, rot, (side, side), flags=cv2.INTER_CUBIC,
                          borderMode=BORDERS[_pick(c.border, rng)], borderValue=c.fill.draw(rng))
-    moved = cv2.warpAffine(page.astype(np.uint8), rot, (side, side), flags=cv2.INTER_NEAREST, borderValue=0)
-    return out, moved.astype(bool)
+    return out, move_mask(page, rot, side)
+
+
+def perspective(x: np.ndarray, page: np.ndarray, rng: Rng, c: PerspectiveConfig):
+    """T24: a random homography that keeps the page's area, (image, page), or None if the page leaves the frame."""
+    h, w = page.shape
+    side = max(h, w)
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst = src + rng.uniform(-c.strength, c.strength, (4, 2)).astype(np.float32) * side
+    hm = cv2.getPerspectiveTransform(src, dst)
+    warped = cv2.warpPerspective(page.astype(np.uint8), hm, (w, h), flags=cv2.INTER_NEAREST)
+    a0, a1 = page.sum(), warped.sum()
+    if a0 == 0 or a1 == 0:
+        return None
+    ys, xs = np.nonzero(page)
+    cx, cy = float(xs.mean()), float(ys.mean())
+    pc = cv2.perspectiveTransform(np.float32([[[cx, cy]]]), hm)[0, 0]
+    s = float(np.sqrt(a0 / a1))                      # rescale about the page's centre: same area as before
+    fix = np.array([[s, 0, pc[0] * (1 - s)], [0, s, pc[1] * (1 - s)], [0, 0, 1]], np.float64)
+    hm = fix @ hm
+    out_page = cv2.warpPerspective(page.astype(np.uint8), hm, (w, h), flags=cv2.INTER_NEAREST).astype(bool)
+    if out_page.sum() < 0.98 * a0:                   # part of the page left the frame
+        return None
+    out = cv2.warpPerspective(x, hm, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return out, out_page
 
 
 # ------------------------------------------------------------------ the pipeline
@@ -233,47 +283,58 @@ def mask_path(image_path: Path) -> Path:
     return image_path.parent.parent.parent / "mask_sam" / f"{split}_512" / f"{image_path.stem}.png"
 
 
-def load_page(image_path: Path, shape: tuple[int, int]) -> np.ndarray | None:
+def load_page(image_path: Path, shape: tuple[int, int], use_uncertain: bool = False) -> np.ndarray | None:
     """The page mask at `shape` (bool), or None if there is none, it is implausibly small, or the
-    masking marked it uncertain (value 200: its outline is not page-like, scripts/page_mask_sam.py)."""
+    masking marked it uncertain (value 200: its outline is not page-like, scripts/page_mask_sam.py)
+    and `use_uncertain` is off."""
     p = mask_path(image_path)
     m = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
-    if m is None or m.max() < 255:
+    if m is None or (m.max() < 255 and not use_uncertain):
         return None
     m = cv2.resize(m, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST) > 127
     return m if m.mean() > 0.02 else None
 
 
 class PageAugmenter:
-    """(cached photograph, its path, rng) -> augmented photograph at the same scale."""
+    """(cached photograph, its page mask, rng) -> augmented photograph at the same scale, and the moved mask."""
 
     def __init__(self, cfg: AugConfig | Mapping | None = None):
         self.cfg = cfg if isinstance(cfg, AugConfig) else AugConfig.from_dict(cfg)
 
     def __call__(self, x: np.ndarray, image_path: Path, rng: Rng) -> np.ndarray:
-        page = load_page(image_path, x.shape[:2])
+        return self.apply(x, load_page(image_path, x.shape[:2]), rng)[0]
+
+    def apply(self, x: np.ndarray, page: np.ndarray | None, rng: Rng):
+        """(x, page) -> (augmented x, the page mask where the page now is, or None without a mask)."""
         if page is not None:
-            x = self.edit_around(x, page, rng)
-        return self.brighten(x, rng)
+            x, page = self.edit(x, page, rng)
+        return self.brighten(x, rng), page
 
     def edit_around(self, x: np.ndarray, page: np.ndarray, rng: Rng) -> np.ndarray:
         """The background and the page's place in the frame; the page's pixels untouched."""
-        bg, pl = self.cfg.background, self.cfg.place
+        return self.edit(x, page, rng)[0]
+
+    def edit(self, x: np.ndarray, page: np.ndarray, rng: Rng):
+        bg, pl, ps = self.cfg.background, self.cfg.place, self.cfg.perspective
+        if ps.p > 0 and rng.random() < ps.p:                    # T24 (draws nothing when off)
+            warped = perspective(x, page, rng, ps)
+            if warped is not None:
+                x, page = warped
         r = max(1, round(bg.margin * max(page.shape)))          # hugging the edge: the mask's own error
         safe = cv2.dilate(page.astype(np.uint8), np.ones((2 * r + 1, 2 * r + 1), np.uint8)).astype(bool)
         if rng.random() < bg.p:
             x = change_background(x, safe, rng, bg)
         turn, move = rng.random() < pl.rotate_p, rng.random() < pl.move_p
         if not (turn or move):
-            return x
+            return x, page
         # random angles first; a page that fills the frame fits only upside
         # down, which keeps its box and its label
         angles = [pl.angle.draw(rng) for _ in range(pl.tries)] + [180.0] if turn else [0.0]
         for a in angles:
-            placed = place(x, safe, a, rng, pl)
+            placed = place_with(x, safe, page, a, rng, pl)
             if placed is not None:
-                return placed[0]
-        return x
+                return placed
+        return x, page
 
     def brighten(self, x: np.ndarray, rng: Rng) -> np.ndarray:
         b = self.cfg.brightness

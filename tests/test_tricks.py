@@ -1,0 +1,121 @@
+"""Invariants of the trick switches (TRICKS.md): each one off must leave the network as before.
+
+    python -m pytest tests/test_tricks.py -q
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+import torch.nn as nn
+
+from src.blend import Calibrator, combine, weights_for
+from src.config import load_config, validate
+from src.evaluate import tta_views
+from src.finetune import LoRALinear, apply_finetune
+from src.heads import Decoder, Pool
+from src.loss import TargetTransform
+from src.model import expand_input, legacy_keys
+
+
+def test_every_config_loads():
+    for f in sorted(Path("configs").rglob("*.yaml")):
+        if f.parent.name == "blends":
+            continue
+        cfg = load_config(f)
+        assert cfg["seeds"], f
+
+
+def test_unknown_key_is_rejected():
+    defaults = load_config("configs/proxy.yaml")
+    with pytest.raises((ValueError, SystemExit)):
+        validate({"train": {"epochz": 3}}, defaults)
+
+
+@pytest.mark.parametrize("kind", ["none", "sqrt", "log"])
+def test_target_transform_inverts(kind):
+    t = TargetTransform(kind, 20.0)
+    u = torch.linspace(0, 1, 101)
+    assert torch.allclose(t.inverse(t(u)), u, atol=1e-5)
+    assert t(torch.tensor(0.0)) == pytest.approx(0.0, abs=1e-6) and t(torch.tensor(1.0)) == pytest.approx(1.0, abs=1e-6)
+
+
+def test_bins_decoder_starts_at_prior():
+    d = Decoder({"kind": "bins", "n_bins": 10}, {})
+    head = nn.Linear(4, d.n_out)
+    d.init_head(head, 0.7)
+    out = head(torch.zeros(1, 4))
+    assert float(d.decode(out)) == pytest.approx(0.7, abs=0.05)
+
+
+def test_sigmoid_decoder_starts_at_prior_through_transform():
+    d = Decoder({"kind": "sigmoid"}, {"transform": "sqrt"})
+    head = nn.Linear(4, 1)
+    d.init_head(head, 0.8)
+    assert float(d.decode(head(torch.zeros(1, 4)).squeeze(1))) == pytest.approx(0.8, abs=1e-3)
+
+
+def test_attention_pool_starts_as_average():
+    p = Pool("attn", 8)
+    f = torch.randn(2, 8, 5, 7)
+    assert torch.allclose(p(f, None, nn.Identity()), f.mean((2, 3)), atol=1e-5)
+
+
+def test_expand_input_keeps_the_function():
+    conv = nn.Sequential(nn.Conv2d(1, 4, 3))
+    x = torch.randn(1, 1, 9, 9)
+    before = conv(x)
+    expand_input(conv, 2)
+    after = conv(torch.cat([x, torch.randn(1, 2, 9, 9)], 1))
+    assert torch.allclose(before, after, atol=1e-6)
+
+
+def test_legacy_keys():
+    sd = {"backbone.stem.weight": 1, "gem.p": 2, "head.weight": 3}
+    out = legacy_keys(sd)
+    assert out == {"backbones.0.stem.weight": 1, "pools.0.gem.p": 2, "head.weight": 3}
+
+
+def test_lora_starts_as_identity_and_freezes_the_base():
+    torch.manual_seed(0)
+    m = nn.Sequential(nn.Linear(6, 6), nn.LayerNorm(6))
+    m.qkv = nn.Linear(6, 6)
+    x = torch.randn(3, 6)
+    before = m.qkv(x)
+    apply_finetune(m, {"mode": "lora", "rank": 2, "alpha": 4})
+    assert isinstance(m.qkv, LoRALinear)
+    assert torch.allclose(m.qkv(x), before, atol=1e-6)
+    trainable = {n for n, p in m.named_parameters() if p.requires_grad}
+    assert "qkv.lora_a" in trainable and "qkv.base.weight" not in trainable and "1.weight" in trainable
+
+
+def test_tta_views_shapes():
+    x = torch.rand(2, 1, 32, 24)
+    v = tta_views(x, ["mirror", "rot180", "shift", "scale"], shift=4, scales=(0.9, 1.1))
+    assert len(v) == 1 + 1 + 1 + 2 + 2
+    assert all(t.shape == x.shape for t in v)
+    with pytest.raises(ValueError):
+        tta_views(x, ["spin"])
+
+
+def test_blend_rank_is_per_photograph():
+    rng = np.random.default_rng(0)
+    ref = rng.random((200, 2))
+    w = np.array([0.5, 0.5])
+    a = combine("rank", ref[:5], w, ref)
+    b = combine("rank", np.vstack([ref[:5], rng.random((50, 2))]), w, ref)[:5]
+    assert np.allclose(a, b)                     # other rows do not change a photograph's prediction
+
+
+def test_blend_weights_sum_to_one():
+    rng = np.random.default_rng(1)
+    X, y = rng.random((100, 3)), rng.random(100)
+    for m in ("mean", "nnls", "caruana"):
+        assert weights_for(m, X, y, ["a", "b", "c"], {}).sum() == pytest.approx(1.0)
+
+
+def test_calibrator_none_is_identity():
+    p = np.linspace(0, 1, 11)
+    assert np.allclose(Calibrator(None).fit(p, p)(p), p)

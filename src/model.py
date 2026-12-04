@@ -112,85 +112,188 @@ class SmallCNN(nn.Module):
         return self.head(self.drop(f)).squeeze(1)
 
 
-class GeM(nn.Module):
-    """Generalised mean pooling: p = 1 is the average, large p approaches the maximum."""
+def _submodule_parent(root: nn.Module, name: str):
+    parts = name.split(".")
+    parent = root
+    for q in parts[:-1]:
+        parent = getattr(parent, q)
+    return parent, parts[-1]
 
-    def __init__(self, p: float = 3.0):
-        super().__init__()
-        self.p = nn.Parameter(torch.tensor(float(p)))
 
-    def forward(self, f: torch.Tensor) -> torch.Tensor:
-        p = self.p.clamp(1.0, 16.0)
-        return f.float().clamp(min=1e-6).pow(p).mean((2, 3)).pow(1.0 / p)
+def expand_input(backbone: nn.Module, extra: int) -> None:
+    """T12: give the first convolution `extra` more input channels whose weights start at zero.
+
+    The pretrained network then starts out exactly as it was on the grey
+    channel, and learns how much to use the text map or the page mask.
+    """
+    if extra <= 0:
+        return
+    name = getattr(backbone, "pretrained_cfg", {}).get("first_conv")
+    if isinstance(name, (list, tuple)):
+        name = name[0]
+    try:
+        conv = backbone.get_submodule(name) if name else None
+    except AttributeError:
+        conv = None
+    if not isinstance(conv, nn.Conv2d):
+        conv = next(m for m in backbone.modules() if isinstance(m, nn.Conv2d))
+        name = next(n for n, m in backbone.named_modules() if m is conv)
+    new = nn.Conv2d(conv.in_channels + extra, conv.out_channels, conv.kernel_size, conv.stride,
+                    conv.padding, conv.dilation, conv.groups, conv.bias is not None)
+    with torch.no_grad():
+        new.weight.zero_()
+        new.weight[:, :conv.in_channels] = conv.weight
+        if conv.bias is not None:
+            new.bias.copy_(conv.bias)
+    parent, leaf = _submodule_parent(backbone, name)
+    setattr(parent, leaf, new)
 
 
 class TimmRegressor(nn.Module):
-    """A pretrained timm backbone on the grey page, a pooling, one logit.
+    """A pretrained timm backbone on the grey page, a pooling, one logit (or one per bin, T31).
 
     The backbone is created with `in_chans=1`: timm sums the first
     convolution's RGB kernels, so a grey page standardised with the grey
     ImageNet statistics gives the same features as three identical channels.
     The standardisation is stored in the model, as in SmallCNN.
+
+    Optional parts, all off by default (configs/defaults.yaml):
+      extra_chans  T12 further input channels (text map, page mask), zero-initialised
+      n_side       T14 standardised per-photo numbers concatenated before the head
+      n_views      T15 several views; `streams` shared (one backbone) or separate
+      pool         avg | avgmax | gem, or T39 attn / textattn (src/heads.py)
+      layers       T40 earlier stages/blocks pooled as well (forward_intermediates)
+      head         T31 sigmoid (one logit) or bins (a softmax over bins)
+      target       T32 the transform the network's output lives in (decode inverts it)
+      finetune     T41 full, lora or last_n (src/finetune.py)
     """
 
     def __init__(self, name: str, pretrained: bool = True, pool: str = "avg", dropout: float = 0.0,
                  prior: float = 0.5, grad_checkpointing: bool = False, drop_path: float = 0.0,
-                 in_chans: int = 1, timm_kwargs: dict | None = None):
+                 in_chans: int = 1, timm_kwargs: dict | None = None, extra_chans: int = 0, n_side: int = 0,
+                 n_views: int = 1, streams: str = "shared", head: dict | None = None,
+                 target: dict | None = None, layers=None, finetune: dict | None = None, source: str = "timm"):
         super().__init__()
-        import timm
-
-        kw = {"drop_path_rate": drop_path} if drop_path else {}
-        kw.update(timm_kwargs or {})                      # e.g. img_size for a ViT at another resolution
-        self.backbone = timm.create_model(name, pretrained=pretrained, num_classes=0, global_pool="",
-                                          in_chans=in_chans, **kw)
-        if grad_checkpointing:
-            self.backbone.set_grad_checkpointing(True)
-        c = self.backbone.num_features
+        from src.heads import Decoder, make_pool
+        if streams not in ("shared", "separate"):
+            raise ValueError(f"model.streams must be shared or separate, got {streams!r}")
+        n_bb = n_views if (streams == "separate" and n_views > 1) else 1
+        self.backbones = nn.ModuleList([
+            make_backbone(name, pretrained, in_chans, drop_path, timm_kwargs, grad_checkpointing, source)
+            for _ in range(n_bb)])
+        for bb in self.backbones:
+            expand_input(bb, extra_chans)
+        c = self.backbones[0].num_features
+        self.layers = list(layers) if layers else []
         self.pool_kind = pool
-        self.gem = GeM() if pool == "gem" else None
+        self.n_views, self.n_side = n_views, n_side
+        layer_pool = "avg" if pool == "gem" else pool     # earlier layers: the same pooling, GeM as average
+        self.pools = nn.ModuleList([make_pool(pool, c)] + [make_pool(layer_pool, ch) for ch in self.layer_channels()])
+        per_view = sum(pl.out_dim for pl in self.pools)
         self.drop = nn.Dropout(dropout)
-        self.head = nn.Linear(2 * c if pool == "avgmax" else c, 1)
+        self.decoder = Decoder(head or {}, target or {})
+        self.head = nn.Linear(n_views * per_view + n_side, self.decoder.n_out)
         self.aux_head = None                              # set by set_aux(): training-only targets
-        pc = self.backbone.pretrained_cfg
+        pc = self.backbones[0].pretrained_cfg
         mean, std = torch.tensor(pc.get("mean", (0.5,) * 3)), torch.tensor(pc.get("std", (0.25,) * 3))
         if in_chans == 1:                                 # grey: the average of the RGB statistics
             mean, std = mean.mean(0, keepdim=True), std.mean(0, keepdim=True)
+        if extra_chans:                                   # text map / mask: roughly centred, unit-ish scale
+            mean = torch.cat([mean, torch.full((extra_chans,), 0.5)])
+            std = torch.cat([std, torch.full((extra_chans,), 0.5)])
         self.register_buffer("in_mean", mean.view(1, -1, 1, 1).clone())
         self.register_buffer("in_std", std.view(1, -1, 1, 1).clone())
-        p = min(max(float(prior), 1e-3), 1 - 1e-3)
-        nn.init.normal_(self.head.weight, std=1e-3)
-        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+        self.decoder.init_head(self.head, prior)
+        if finetune and finetune.get("mode", "full") != "full":
+            from src.finetune import apply_finetune
+            for bb in self.backbones:
+                apply_finetune(bb, finetune)
 
-    def features(self, x: torch.Tensor) -> torch.Tensor:
-        return self.backbone.forward_features((x - self.in_mean) / self.in_std)
+    # the first backbone under its old name: checkpoints and optim.py use model.backbone
+    @property
+    def backbone(self) -> nn.Module:
+        return self.backbones[0]
+
+    def layer_channels(self) -> list[int]:
+        if not self.layers:
+            return []
+        bb = self.backbones[0]
+        info = getattr(bb, "feature_info", None)
+        chans = [f["num_chs"] for f in info] if info else [bb.num_features] * 64
+        return [chans[i] for i in self.layers]
+
+    def features(self, x: torch.Tensor, k: int = 0):
+        """The last feature map (ViT: tokens), and with `layers` also the requested earlier ones (NCHW)."""
+        bb = self.backbones[k]
+        z = (x - self.in_mean) / self.in_std
+        if not self.layers:
+            return bb.forward_features(z), []
+        n = len(getattr(bb, "feature_info", [])) or len(getattr(bb, "blocks", []))
+        idx = sorted({i % n for i in self.layers})
+        final, inter = bb.forward_intermediates(z, indices=idx, norm=False, output_fmt="NCHW")
+        by = dict(zip(idx, inter, strict=True))
+        return final, [by[i % n] for i in self.layers]
 
     def pool(self, f: torch.Tensor) -> torch.Tensor:
-        if f.ndim == 3:                                   # ViT tokens (B, N, C): pool over the tokens
-            if self.pool_kind == "avgmax":
-                return torch.cat([f.mean(1), f.amax(1)], dim=1)
-            return f.mean(1)
-        if self.pool_kind == "avgmax":
-            return torch.cat([f.mean((2, 3)), f.amax((2, 3))], dim=1)
-        if self.pool_kind == "gem":
-            return self.gem(f)
-        return f.mean((2, 3))
+        """Legacy pooling of the last features (used by TiledRegressor)."""
+        return self.pools[0](f, None, self.backbones[0])
+
+    def embed_view(self, x: torch.Tensor, k: int = 0) -> torch.Tensor:
+        final, inter = self.features(x, k)
+        bb = self.backbones[k]
+        parts = [self.pools[0](final, x, bb)] + [pl(f, x, bb) for pl, f in zip(self.pools[1:], inter, strict=True)]
+        return torch.cat([p.float() for p in parts], dim=1)
 
     def embed(self, x) -> torch.Tensor:
-        return self.drop(self.pool(self.features(x)).float())
+        side = None
+        if isinstance(x, dict):
+            side = x.get("side")
+            views = x["views"] if "views" in x else [x["image"]]
+        else:
+            views = [x]
+        if len(views) != self.n_views:
+            raise ValueError(f"the model was built for {self.n_views} view(s), got {len(views)}")
+        parts = [self.embed_view(v, k if len(self.backbones) > 1 else 0) for k, v in enumerate(views)]
+        if self.n_side:
+            parts.append(side.float())
+        return self.drop(torch.cat(parts, dim=1))
 
     def forward(self, x, with_aux: bool = False):
         f = self.embed(x)
-        out = self.head(f).squeeze(1)
+        out = self.head(f)
+        out = out.squeeze(1) if out.shape[1] == 1 else out
         if with_aux:
             return out, self.aux_head(f)
         return out
+
+    def decode(self, out: torch.Tensor) -> torch.Tensor:
+        """The network's output as usability in [0, 1] (head and target transform inverted)."""
+        return self.decoder.decode(out)
 
     def set_aux(self, n: int) -> None:
         """A second linear head for n auxiliary training targets; prediction never uses it."""
         self.aux_head = nn.Linear(self.head.in_features, n)
 
     def backbone_parameters(self):
-        return self.backbone.parameters()
+        return [p for bb in self.backbones for p in bb.parameters()]
+
+
+def make_backbone(name: str, pretrained: bool, in_chans: int, drop_path: float, timm_kwargs: dict | None,
+                  grad_checkpointing: bool, source: str = "timm") -> nn.Module:
+    """A feature extractor without a classifier: timm by default, T36 Hugging Face with source: hf."""
+    if source == "hf":
+        from src.hf_backbone import HFBackbone
+        return HFBackbone(name, pretrained=pretrained, in_chans=in_chans, drop_path=drop_path,
+                          grad_checkpointing=grad_checkpointing)
+    if source != "timm":
+        raise ValueError(f"model.source must be timm or hf, got {source!r}")
+    import timm
+    kw = {"drop_path_rate": drop_path} if drop_path else {}
+    kw.update(timm_kwargs or {})                      # e.g. img_size for a ViT at another resolution
+    bb = timm.create_model(name, pretrained=pretrained, num_classes=0, global_pool="", in_chans=in_chans, **kw)
+    if grad_checkpointing:
+        bb.set_grad_checkpointing(True)
+    return bb
 
 
 class TiledRegressor(TimmRegressor):
@@ -205,20 +308,18 @@ class TiledRegressor(TimmRegressor):
 
     def __init__(self, name: str, attn_dim: int = 128, **kw):
         super().__init__(name, **kw)
-        c = self.backbone.num_features
-        self.attn_v = nn.Linear(c, attn_dim)
-        self.attn_u = nn.Linear(c, attn_dim)
+        d = self.pools[0].out_dim                      # a tile's pooled width (avgmax: twice the features)
+        self.attn_v = nn.Linear(d, attn_dim)
+        self.attn_u = nn.Linear(d, attn_dim)
         self.attn_w = nn.Linear(attn_dim, 1)
-        self.head = nn.Linear(2 * c, 1)
-        nn.init.normal_(self.head.weight, std=1e-3)
-        p = min(max(float(kw.get("prior", 0.5)), 1e-3), 1 - 1e-3)
-        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+        self.head = nn.Linear(2 * d, self.decoder.n_out)
+        self.decoder.init_head(self.head, kw.get("prior", 0.5))
 
     def embed(self, x) -> torch.Tensor:
         g, tiles = x
         b, k = tiles.shape[:2]
-        fg = self.pool(self.features(g)).float()
-        ft = self.pool(self.features(tiles.flatten(0, 1))).float().view(b, k, -1)
+        fg = self.pool(self.features(g)[0]).float()
+        ft = self.pool(self.features(tiles.flatten(0, 1))[0]).float().view(b, k, -1)
         a = self.attn_w(torch.tanh(self.attn_v(ft)) * torch.sigmoid(self.attn_u(ft)))   # (B, k, 1)
         a = torch.softmax(a, dim=1)
         return self.drop(torch.cat([fg, (a * ft).sum(1)], dim=1))
@@ -305,33 +406,51 @@ class PretrainedCNN(nn.Module):
 
 
 def build_model(cfg: dict, prior: float = 0.5, pretrained: bool | None = None) -> nn.Module:
-    m = cfg["model"]
+    m, d = cfg["model"], cfg["data"]
     name = m.get("name", "smallcnn")
-    if cfg["data"].get("tiles"):
-        return TiledRegressor(name, pretrained=m.get("pretrained", True) if pretrained is None else pretrained,
-                              pool=m.get("pool", "avg"), dropout=m.get("dropout", 0.0), prior=prior,
-                              grad_checkpointing=m.get("grad_checkpointing", False),
-                              drop_path=m.get("drop_path", 0.0), timm_kwargs=m.get("timm_kwargs"))
+    pre = m.get("pretrained", True) if pretrained is None else pretrained
+    common = dict(pretrained=pre, pool=m.get("pool", "avg"), dropout=m.get("dropout", 0.0), prior=prior,
+                  grad_checkpointing=m.get("grad_checkpointing", False), drop_path=m.get("drop_path", 0.0),
+                  timm_kwargs=m.get("timm_kwargs"), head=m.get("head"), target=cfg.get("train", {}).get("target"),
+                  source=m.get("source", "timm"))
+    if d.get("tiles"):
+        return TiledRegressor(name, **common)
     if name == "smallcnn":
         return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior,
                         norm=m.get("norm", "batch"), block=m.get("block", "plain"))
     if name == "mlp":                               # lab 3
-        return MLP(cfg["data"]["image_size"], m.get("hidden", (256, 64)), m.get("dropout", 0.0), prior)
-    if "." not in name and hasattr(models, name):    # lab 6: a torchvision network (timm names carry a tag)
-        return PretrainedCNN(name, pretrained=(m.get("pretrained", True) if pretrained is None else pretrained),
-                             freeze=m.get("freeze", "none"), dropout=m.get("dropout", 0.0), prior=prior)
-    return TimmRegressor(name, pretrained=m.get("pretrained", True) if pretrained is None else pretrained,
-                         pool=m.get("pool", "avg"), dropout=m.get("dropout", 0.0), prior=prior,
-                         grad_checkpointing=m.get("grad_checkpointing", False),
-                         drop_path=m.get("drop_path", 0.0), in_chans=cfg["data"].get("channels", 1),
-                         timm_kwargs=m.get("timm_kwargs"))
+        return MLP(d["image_size"], m.get("hidden", (256, 64)), m.get("dropout", 0.0), prior)
+    if "." not in name and hasattr(models, name) and m.get("source", "timm") == "timm":   # lab 6: torchvision
+        return PretrainedCNN(name, pretrained=pre, freeze=m.get("freeze", "none"), dropout=m.get("dropout", 0.0),
+                             prior=prior)
+    views = d.get("views") or []
+    n_side = 0
+    if d.get("side_features"):                      # T14: as many as the dataset will deliver
+        from src.data import SideFeatures
+        n_side = SideFeatures({**d["side_features"], "raw": d.get("raw", "data/raw")}).n
+    return TimmRegressor(name, in_chans=d.get("channels", 1), extra_chans=len(d.get("extra_channels") or []),
+                         n_side=n_side, n_views=max(1, len(views)),
+                         streams=m.get("streams", "shared"), layers=m.get("layers"),
+                         finetune=m.get("finetune"), **common)
+
+
+def legacy_keys(sd: dict) -> dict:
+    """State dicts saved before the multi-backbone model: backbone.* -> backbones.0.*, gem.p -> pools.0.gem.p."""
+    out = {}
+    for k, v in sd.items():
+        if k.startswith("backbone."):
+            k = "backbones.0." + k[len("backbone."):]
+        elif k == "gem.p":
+            k = "pools.0.gem.p"
+        out[k] = v
+    return out
 
 
 def load_checkpoint(path: str | Path) -> tuple[nn.Module, dict]:
     ck = torch.load(path, map_location="cpu", weights_only=False)
     cfg = ck["config"]
     model = build_model(cfg, pretrained=False)        # the weights come from the checkpoint
-    sd = ck["state_dict"]
+    sd = legacy_keys(ck["state_dict"]) if isinstance(model, TimmRegressor) else ck["state_dict"]
     if "aux_head.weight" in sd:
         model.set_aux(sd["aux_head.weight"].shape[0])
     for k in ("in_mean", "in_std"):                   # early checkpoints stored these as scalars

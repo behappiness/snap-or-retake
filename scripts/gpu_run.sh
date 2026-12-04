@@ -6,7 +6,7 @@ gpu=$1; shift
 cd "$(dirname "$0")/.."
 envs=()
 for k in WANDB_API_KEY WANDB_MODE KAGGLE_API_TOKEN; do
-  v=$(grep -E "^$k=" .env 2>/dev/null | tail -1 | cut -d= -f2-)
+  v=${!k:-$(grep -E "^$k=" .env 2>/dev/null | tail -1 | cut -d= -f2-)}   # the shell's value first
   [ -n "$v" ] && envs+=(-e "$k=$v")
 done
 exec docker run --rm --gpus "device=$gpu" --shm-size 8g -u "$(id -u):$(id -g)" \

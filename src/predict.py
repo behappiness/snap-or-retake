@@ -16,7 +16,7 @@ import numpy as np
 from torch.utils.data import DataLoader
 
 from src.data import TARGET, cache_path, make_dataset, test_table
-from src.evaluate import predict
+from src.evaluate import predict, tta_of
 from src.model import load_checkpoint
 
 
@@ -26,7 +26,7 @@ def main() -> None:
     ap.add_argument("--out", default="submissions/reference.csv")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--tta", action="store_true", help="average each photograph with its left-right mirror")
+    ap.add_argument("--tta", action="store_true", help="the left-right mirror; default: each checkpoint's predict.tta")
     a = ap.parse_args()
 
     preds, sub = [], None
@@ -40,7 +40,7 @@ def main() -> None:
                              f"run python -m src.prepare first")
         dl = DataLoader(make_dataset(cfg, paths),
                         batch_size=a.batch_size, num_workers=a.workers)
-        preds.append(predict(model, dl, cfg["train"]["amp"], tta=a.tta))
+        preds.append(predict(model, dl, cfg["train"]["amp"], tta=tta_of(cfg, a.tta), cfg=cfg))
         print(f"{ck}: mean {preds[-1].mean():.4f}, sd {preds[-1].std():.4f}")
 
     sub[TARGET] = np.clip(np.mean(preds, axis=0), 0, 1).round(5)

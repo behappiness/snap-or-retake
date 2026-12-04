@@ -62,12 +62,13 @@ def param_groups_lr(model: torch.nn.Module, weight_decay: float, lr: float,
     bb = {id(p) for p in model.backbone_parameters()} if hasattr(model, "backbone_parameters") else set()
     if layer_decay and bb:
         from timm.optim import param_groups_layer_decay
-        nwd = model.backbone.no_weight_decay() if hasattr(model.backbone, "no_weight_decay") else ()
-        for g in param_groups_layer_decay(model.backbone, weight_decay, nwd, layer_decay=layer_decay):
-            ps = [p for p in g["params"] if p.requires_grad]
-            if ps:
-                out.append({"params": ps, "weight_decay": g["weight_decay"],
-                            "lr": lr * backbone_lr * g["lr_scale"]})
+        for b in getattr(model, "backbones", None) or [model.backbone]:   # T15: one per stream
+            nwd = b.no_weight_decay() if hasattr(b, "no_weight_decay") else ()
+            for g in param_groups_layer_decay(b, weight_decay, nwd, layer_decay=layer_decay):
+                ps = [p for p in g["params"] if p.requires_grad]
+                if ps:
+                    out.append({"params": ps, "weight_decay": g["weight_decay"],
+                                "lr": lr * backbone_lr * g["lr_scale"]})
         bb_done, bb = bb, set()
     else:
         bb_done = set()

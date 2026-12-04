@@ -1,24 +1,29 @@
+"""Per-fold, per-seed and pooled out-of-fold RMSE of a model folder (eval_ok rows).
+
+    python scripts/oof.py models/x
+"""
 import argparse
+import sys
 from pathlib import Path
 
-import pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src import tracking
+import numpy as np  # noqa: E402
 
-parser = argparse.ArgumentParser(description="Report per-fold and pooled OOF RMSE for four validation files.")
-parser.add_argument("folder", type=Path, help="experiment folder containing four *_val.csv files")
+from src import tracking  # noqa: E402
+from src.results import load_oof, scores  # noqa: E402
+
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument("folder", type=Path, help="experiment folder with *_fold<k>_seed<s>_val.csv files")
 folder = parser.parse_args().folder
-files = sorted(folder.glob("*_val.csv"))
-if len(files) != 4:
-    raise SystemExit(f"expected four *_val.csv files, found {len(files)}")
-folds = [pd.read_csv(path) for path in files]
-for path, df in zip(files, folds, strict=True):
-    df = df[df["eval_ok"] == 1]
-    score = ((df["pred"] - df["usability"]) ** 2).mean() ** 0.5
-    print(f"{path.name}: RMSE {score:.4f} on {len(df)}")
-df = pd.concat(folds)
-df = df[df["eval_ok"] == 1]
-score = ((df["pred"] - df["usability"]) ** 2).mean() ** 0.5
-print(f"out-of-fold RMSE {score:.4f} on {len(df)} photographs")
+df = load_oof(folder)
+for (seed, fold), g in df.groupby(["seed", "fold"]):
+    print(f"seed {seed} fold {fold}: RMSE {np.sqrt(((g['pred'] - g['usability']) ** 2).mean()):.4f} on {len(g)}")
+s = scores(folder)
+for seed, r in s["seeds"].items():
+    print(f"seed {seed}: out-of-fold RMSE {r:.4f}")
+print(f"out-of-fold RMSE {s['single']:.4f} on {s['n']} photographs"
+      + (f" (mean of {len(s['seeds'])} seeds, sd {s['seed_sd']:.4f}; seed ensemble {s['ensemble']:.4f})"
+         if len(s["seeds"]) > 1 else ""))
 tracking.start({"out": str(folder)}, f"{folder.name}_oof", group=folder.name, job_type="oof")
-tracking.finish({"oof_rmse": float(score), "n_eval_ok": len(df)})
+tracking.finish({"oof_rmse": s["single"], "oof_rmse_seed_ensemble": s["ensemble"], "n_eval_ok": s["n"]})
