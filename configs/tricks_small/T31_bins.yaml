@@ -1,0 +1,3 @@
+# T31 vs proxy: 10 bins, soft cross-entropy + MSE of the expectation
+base: ../proxy_small.yaml
+model: {head: {kind: bins, n_bins: 10, sigma: 0.05}}

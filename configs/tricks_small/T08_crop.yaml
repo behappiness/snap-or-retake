@@ -1,0 +1,4 @@
+# T8 vs T03 / proxy: the page's bounding box from the SAM corners, not warped
+base: ../proxy_small.yaml
+data: {work: data/work/crop, cache_size: 1448, page_mask: full}
+train: {rotate: "180"}

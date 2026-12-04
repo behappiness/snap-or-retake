@@ -1,0 +1,3 @@
+# T16 vs proxy: everything outside the grown SAM page mask set to grey 128
+base: ../proxy_small.yaml
+data: {mask_background: {fill: 128, margin: 0.002}}

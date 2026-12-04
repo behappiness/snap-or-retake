@@ -1,0 +1,3 @@
+# T10 vs T09: tiles chosen by the black-hat text map
+base: ../proxy_small.yaml
+data: {tiles: {size: 384, k: 4, score: blackhat}}

@@ -1,0 +1,3 @@
+# T33 vs proxy: the 47 heavily downscaled eval_ok = 0 photographs are not trained on
+base: ../proxy_small.yaml
+train: {sampling: {eval_ok0: 0.0}}

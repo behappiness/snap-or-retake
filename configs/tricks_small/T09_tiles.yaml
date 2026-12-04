@@ -1,0 +1,3 @@
+# T9 vs proxy: global view + 4 native-resolution 384 px tiles (pixel-std choice), gated attention
+base: ../proxy_small.yaml
+data: {tiles: {size: 384, k: 4, score: std}}

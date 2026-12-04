@@ -1,0 +1,3 @@
+# T34 vs proxy: rare labels drawn more often (weight ~ density^-0.5)
+base: ../proxy_small.yaml
+train: {sampling: {label_power: 0.5}}

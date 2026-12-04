@@ -1,0 +1,3 @@
+# T32 vs proxy: the head learns 1 - sqrt(1 - u): more resolution near usability 1
+base: ../proxy_small.yaml
+train: {target: {transform: sqrt}}

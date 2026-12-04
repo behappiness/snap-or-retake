@@ -40,7 +40,7 @@ split:
 model:
   name: smallcnn
   pretrained: true
-  source: timm               # T36 timm | hf (Hugging Face AutoModel)
+  source: timm               # T36 timm | hf (Hugging Face AutoModel) | scratch (SmallCNN trunk, widths etc. below)
   pool: avg                  # avg | avgmax | gem | attn (T39 gated attention over positions) | textattn (T39 attention weighted by a text map)
   layers: null               # T40 extra backbone stages / blocks to pool and concatenate, e.g. [-2, -3]
   head: {kind: sigmoid, n_bins: 10, sigma: 0.05}   # T31 sigmoid | bins (softmax over bins, prediction = expectation)

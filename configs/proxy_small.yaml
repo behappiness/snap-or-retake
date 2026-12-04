@@ -1,0 +1,29 @@
+# The weak, fast proxy for trick screening (TRICKS.md): the lab reference
+# SmallCNN (row 0c, OOF 0.1936), trained from scratch, inside TimmRegressor so
+# that every trick switch works on it. A weak model has room to show a trick's
+# effect; whether the effect carries over is checked on configs/proxy.yaml
+# (ConvNeXt-T) before a trick enters the big config.
+#   python scripts/run.py configs/tricks_small/T47_swa.yaml models/tricks_small/T47_swa --ref models/tricks_small/proxy_small
+seeds: [42, 1, 2]
+
+data:
+  work: data/work/reference
+  cache_size: 1024
+  image_size: 768
+
+model:
+  name: smallcnn
+  source: scratch
+  widths: [8, 16, 32, 64]
+  stem_stride: 4
+  stem_kernel: 7
+  pool: avgmax
+
+train:
+  epochs: 12
+  batch_size: 32
+  lr: 2.0e-3
+  weight_decay: 0.05
+  warmup: 0.1
+  max_shift: 16
+  num_workers: 4

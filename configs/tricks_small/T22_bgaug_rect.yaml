@@ -1,0 +1,4 @@
+# T22 vs T02: turn/move augmentation on the rectified page (no background there, no brightness)
+base: ../proxy_small.yaml
+data: {work: data/work/rect, cache_size: 1448, page_mask: full}
+train: {rotate: "180", bgaug: {background: {p: 0.0}, place: {rotate_p: 0.5, angle: [-10, 10], move_p: 0.2}, brightness: {p: 0.0}}}

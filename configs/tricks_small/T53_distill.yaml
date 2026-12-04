@@ -1,0 +1,3 @@
+# T53 vs proxy: training labels mixed 50/50 with the views11 blend's out-of-fold predictions
+base: ../proxy_small.yaml
+train: {distill: {teacher: configs/blends/views11.yaml, alpha: 0.5}}

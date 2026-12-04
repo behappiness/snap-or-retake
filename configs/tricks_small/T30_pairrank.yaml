@@ -1,0 +1,3 @@
+# T30 vs proxy: pairwise ranking hinge on real labels inside the batch
+base: ../proxy_small.yaml
+train: {extra_losses: {pair_rank: 0.1, margin: 0.05}}

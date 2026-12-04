@@ -1,0 +1,3 @@
+# T39 vs T39_attn: attention raised where the text map is dense
+base: ../proxy_small.yaml
+model: {pool: textattn}

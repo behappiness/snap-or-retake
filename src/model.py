@@ -55,6 +55,55 @@ class ResBlock(nn.Module):
         return x + self.conv2(torch.relu(self.norm2(h)))
 
 
+def small_trunk(widths=(8, 16, 32, 64), stem_stride: int = 4, stem_kernel: int = 7, norm: str = "batch",
+                block: str = "plain", in_chans: int = 1) -> nn.Sequential:
+    """Lab 4's convolution stack: a strided stem, then one conv-pool (or residual) stage per further width."""
+    if block == "res":
+        # lab 4, extra E3 (resnet_small): the same layout with a residual block
+        # in every stage; a strided conv_block halves the resolution instead
+        # of the max pool, and a final norm + ReLU, since a pre-norm block
+        # leaves its output unnormalised.
+        layers = [conv_block(in_chans, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm),
+                  ResBlock(widths[0], norm)]
+        for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+            layers += [conv_block(c_in, c_out, stride=2, norm=norm), ResBlock(c_out, norm)]
+        layers += [make_norm(norm, widths[-1]), nn.ReLU(inplace=True)]
+    else:
+        layers = [conv_block(in_chans, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm)]
+        for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+            layers += [conv_block(c_in, c_out, norm=norm), nn.MaxPool2d(2)]
+    return nn.Sequential(*layers)
+
+
+def he_init(module: nn.Module) -> None:
+    """He initialisation for a ReLU stack (lecture 4); a residual branch's last conv starts at zero."""
+    for m in module.modules():
+        if isinstance(m, nn.Conv2d):
+            if getattr(m, "zero_init", False):
+                nn.init.zeros_(m.weight)
+            else:
+                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
+
+
+class ScratchCNN(nn.Module):
+    """SmallCNN's trunk behind timm's backbone interface (`model.source: scratch`), trained from scratch.
+
+    The weak, fast proxy for trick screening (TRICKS.md): inside
+    TimmRegressor every trick switch works on it unchanged.
+    """
+
+    def __init__(self, in_chans: int = 1, widths=(8, 16, 32, 64), stem_stride: int = 4, stem_kernel: int = 7,
+                 norm: str = "batch", block: str = "plain"):
+        super().__init__()
+        self.trunk = small_trunk(widths, stem_stride, stem_kernel, norm, block, in_chans)
+        he_init(self)
+        self.num_features = widths[-1]
+        self.pretrained_cfg = {"mean": (0.5,) * 3, "std": (0.25,) * 3}   # train.py measures the real ones
+
+    def forward_features(self, x: torch.Tensor) -> torch.Tensor:
+        return self.trunk(x)
+
+
 class SmallCNN(nn.Module):
     """Lab 4's network: a strided stem, conv-pool blocks, average and maximum pooling, one logit.
 
@@ -73,21 +122,7 @@ class SmallCNN(nn.Module):
     def __init__(self, widths=(8, 16, 32, 64), stem_stride: int = 4, stem_kernel: int = 7,
                  dropout: float = 0.0, prior: float = 0.5, norm: str = "batch", block: str = "plain"):
         super().__init__()
-        if block == "res":
-            # lab 4, extra E3 (resnet_small): the same layout with a residual block
-            # in every stage; a strided conv_block halves the resolution instead
-            # of the max pool, and a final norm + ReLU, since a pre-norm block
-            # leaves its output unnormalised.
-            layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm),
-                      ResBlock(widths[0], norm)]
-            for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
-                layers += [conv_block(c_in, c_out, stride=2, norm=norm), ResBlock(c_out, norm)]
-            layers += [make_norm(norm, widths[-1]), nn.ReLU(inplace=True)]
-        else:
-            layers = [conv_block(1, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm)]
-            for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
-                layers += [conv_block(c_in, c_out, norm=norm), nn.MaxPool2d(2)]
-        self.features = nn.Sequential(*layers)
+        self.features = small_trunk(widths, stem_stride, stem_kernel, norm, block)
         self.drop = nn.Dropout(dropout)
         self.head = nn.Linear(2 * widths[-1], 1)
         self.register_buffer("in_mean", torch.tensor(0.5))
@@ -96,12 +131,7 @@ class SmallCNN(nn.Module):
         # He initialisation for the ReLU stack (lecture 4); the head starts
         # with tiny weights and its bias at logit(prior), so that step 0
         # predicts the training mean instead of 0.5.
-        for m in self.modules():
-            if isinstance(m, nn.Conv2d):
-                if getattr(m, "zero_init", False):
-                    nn.init.zeros_(m.weight)            # a residual branch starts as nothing
-                else:
-                    nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
+        he_init(self)
         p = min(max(float(prior), 1e-3), 1 - 1e-3)
         nn.init.normal_(self.head.weight, std=1e-3)
         nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
@@ -285,8 +315,10 @@ def make_backbone(name: str, pretrained: bool, in_chans: int, drop_path: float, 
         from src.hf_backbone import HFBackbone
         return HFBackbone(name, pretrained=pretrained, in_chans=in_chans, drop_path=drop_path,
                           grad_checkpointing=grad_checkpointing)
+    if source == "scratch":                           # the SmallCNN trunk; timm_kwargs are its widths etc.
+        return ScratchCNN(in_chans, **(timm_kwargs or {}))
     if source != "timm":
-        raise ValueError(f"model.source must be timm or hf, got {source!r}")
+        raise ValueError(f"model.source must be timm, hf or scratch, got {source!r}")
     import timm
     kw = {"drop_path_rate": drop_path} if drop_path else {}
     kw.update(timm_kwargs or {})                      # e.g. img_size for a ViT at another resolution
@@ -415,7 +447,10 @@ def build_model(cfg: dict, prior: float = 0.5, pretrained: bool | None = None) -
                   source=m.get("source", "timm"))
     if d.get("tiles"):
         return TiledRegressor(name, **common)
-    if name == "smallcnn":
+    if m.get("source") == "scratch":                # T-proxy: SmallCNN's trunk inside TimmRegressor
+        common["timm_kwargs"] = {k: m[k] for k in ("widths", "stem_stride", "stem_kernel", "norm", "block")
+                                 if m.get(k) is not None}
+    elif name == "smallcnn":
         return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior,
                         norm=m.get("norm", "batch"), block=m.get("block", "plain"))
     if name == "mlp":                               # lab 3

@@ -1,0 +1,3 @@
+# T14 vs proxy: every numeric column of features.csv (sharpness, exposure, text statistics), signed log, into the head
+base: ../proxy_small.yaml
+data: {side_features: {files: [data/work/features.csv]}}

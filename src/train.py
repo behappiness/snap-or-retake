@@ -198,8 +198,9 @@ def main() -> None:
         # with (src/model.py); the network from scratch measures its own.
         mean, std = pixel_stats(Photos([cache_path(cfg, "train", i) for i in tr["image_id"]],
                                        size=d["image_size"]))
-        model.in_mean.fill_(mean)
-        model.in_std.fill_(std)
+        grey = (slice(None), slice(0, 1)) if model.in_mean.ndim == 4 else ()   # extra channels keep theirs
+        model.in_mean[grey].fill_(mean)
+        model.in_std[grey].fill_(std)
     if aux_cols:
         model.set_aux(len(aux_cols))
     if t.get("init_from"):                          # T50: start from an earlier run's weights
