@@ -41,11 +41,19 @@ hurt.
   ```
 - **Seeds.** Every run uses seeds 42, 1 and 2 by default (`seeds:` in
   [configs/defaults.yaml](configs/defaults.yaml); T49).
-- **Queues.** `scripts/lane.sh <gpu> ../snap-run <configs…>` runs configs one
-  after another from a frozen worktree (`git worktree add --detach
-  ../snap-run HEAD`), so edits to the working copy never touch a running
-  experiment. A lane resumes where it stopped, because finished folds are
-  skipped.
+- **Queue.** `logs/queue.txt` is worked through by `scripts/lane.sh`
+  workers (two per GPU, detached with `setsid`, so they outlive the agent's
+  session). They run from the frozen worktree `../snap-run`, so edits to the
+  working copy never touch a running experiment.
+  - Line kinds: `light` jobs share a GPU; `heavy` jobs (ConvNeXt) get it
+    alone; `barrier` waits for all running jobs; a `cmd` line's output
+    becomes new queue lines.
+  - The workers keep waiting for new lines until `logs/queue.txt.stop`
+    exists; `logs/queue.txt.log` records every finished line with its exit
+    code.
+  - The screen ends with `scripts/promote.py`, which queues the ConvNeXt
+    confirmations of the survivors (rule: dropped only if rejected or ≥ 0.005
+    worse), best first.
 - **Test-time tricks (T58, T60)** need no training:
   `scripts/repredict.py models/tricks/proxy models/tricks/T60_x --set
   "predict.tta=[mirror, rot180]"` re-predicts the proxy's own validation
@@ -82,10 +90,18 @@ A clear result does not need three seeds. `scripts/run.py --ref <reference
 run>` (lane entries `config@ref`) compares each trick with its reference run
 on the same seed and folds, and stops early:
 
-| after | reject if worse by | accept if better by | why this size |
-|---|---|---|---|
-| fold 0 of seed 42 | ≥ 0.03 | – | two finished ConvNeXt-T runs whose OOF differs by 0.0004 (`models/v_convnext_t_768_avgmax`, `models/n_convnext_t_768_avgmax`) differ by 0.0076 on fold 0 |
-| seed 42 (4 folds) | ≥ 0.01 | ≥ 0.01 | one seed's OOF moves by up to 0.003 (DINOv2 rows 48–53); the proxy's seed sd is 0.0008 |
+The thresholds sit at about 3 sd of a one-seed difference or more, from
+each proxy's measured noise:
+
+| proxy | seed sd | one-seed Δ sd (√2 × seed sd) | fold-0 seed spread | reject after fold 0 | reject / accept after seed 42 |
+|---|---|---|---|---|---|
+| SmallCNN (screen) | 0.0033 | 0.0047 | 0.004 (fold 3: 0.016) | +0.03 | ±0.015 |
+| ConvNeXt-T (confirm) | 0.0008 | 0.0011 | 0.005 | +0.015 | ±0.005 |
+
+The SmallCNN's noise is about 4× the ConvNeXt's. A weak model gives a trick
+more room, but its effect must also be about 4× larger to be equally
+readable. (The screen's first jobs ran with ±0.01, set from ConvNeXt's noise
+before SmallCNN's was measured. None of them was decided at that level.)
 
 Anything in between runs all three seeds. The decision is written to
 `models/tricks/<x>/decision.txt`. An early accept is not a free pass: it
@@ -122,7 +138,7 @@ The safeguards:
 |---|---|---|---|---|
 | proxy (`models/tricks/proxy`) | 0.1167 | 0.0008 | 0.1139 | seeds 42 / 1 / 2: 0.1162 / 0.1163 / 0.1176 |
 | T02 rect proxy (`models/tricks/T02_rect`) | 0.1166 | 0.0007 | 0.1140 | vs proxy −0.0001, 95% [−0.0040, +0.0036], P 0.53: the rectified page alone is no better; the baseline for T3, T6, T8 and T22 |
-| SmallCNN screen proxy (`models/tricks_small/proxy_small`) | – | – | – | running; its seed noise sets whether the staged thresholds (0.03 / 0.01) are safe for the screen |
+| SmallCNN screen proxy (`models/tricks_small/proxy_small`) | 0.1960 | 0.0033 | 0.1931 | seeds 42 / 1 / 2: 0.1929 / 0.1994 / 0.1956; per-fold seed spread 0.003–0.016 |
 
 ConvNeXt runs stopped when screening moved to SmallCNN (they resume, and
 become the confirmation runs). Seed 42 only, so not decisions: T03 vs T02
