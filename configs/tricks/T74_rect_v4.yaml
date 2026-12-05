@@ -1,0 +1,4 @@
+# T74 vs T69_rect_v3: corners from the ranker refitted on all 1841 marks (data/work/mask_sam_v4), and
+# uncertain masks used instead of the Otsu fallback (better at every confidence on the marks); no margin
+base: T69_rect_v3.yaml
+data: {work: data/work/rect_v4_m0}
