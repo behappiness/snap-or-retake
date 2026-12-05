@@ -1,0 +1,4 @@
+# T53 leak test, nested teacher: the proxy trained without fold 2, validated on the other folds (scripts/nested_teacher.py)
+base: ../proxy.yaml
+seeds: [42]
+split: {drop_fold: 2}

@@ -1,0 +1,6 @@
+# T36 vs T36_lr2e5 (and proxy): ConvNeXt-T with DINOv3 weights at lr 2e-5. At the proxy's 1e-4 its
+# features collapse within ~30 steps (constant predictions; 5 Dec overfit check of 16 photographs),
+# at 2e-5 it learns. Two changes against the proxy: the weights and the lr, hence the control arm.
+base: ../proxy.yaml
+model: {name: convnext_tiny.dinov3_lvd1689m}
+train: {lr: 2.0e-5}

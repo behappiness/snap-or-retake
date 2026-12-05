@@ -69,6 +69,20 @@ def pixel_stats(ds: Photos, n: int = 200) -> tuple[float, float]:
     return float(x.mean()), float(x.std())
 
 
+def teacher_fold(df: pd.DataFrame, k: int, column: str, n_teacher: int) -> int:
+    """The fold of the teachers' split (n_teacher folds) that holds all of this run's validation fold k.
+
+    Pseudo-labels come from fold models of the 4-fold split (scripts/pseudo.py).
+    A student on another split, e.g. the 6-fold confirmation, must use the
+    teacher that never saw its validation photographs; the 6 strict groups
+    nest in the 4 folds, so there is exactly one.
+    """
+    tf = assign_folds(df, column, n_teacher)[df["fold"].to_numpy() == k]
+    if len(set(tf)) != 1:
+        raise SystemExit(f"fold {k} spans teacher folds {sorted(set(tf))}: no teacher is clean for it")
+    return int(tf[0])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Train the reference model")
     ap.add_argument("--fold", required=True, help="a fold number to validate on, or 'all'")
@@ -100,6 +114,12 @@ def main() -> None:
     # which is what makes fold scores comparable between your runs.
     df = train_table(cfg)
     df["fold"] = assign_folds(df, cfg["split"]["column"], cfg["split"]["n_folds"])
+    table = df                                      # every photograph: teacher folds are dealt on it
+    drop = cfg["split"].get("drop_fold")
+    if drop is not None:                            # T53 nested teacher: never sees this fold
+        if str(drop) == str(a.fold):
+            raise SystemExit(f"split.drop_fold {drop}: cannot validate on the dropped fold")
+        df = df[df["fold"] != int(drop)]
     if a.fold == "all":
         tr, va = df, df.iloc[:0]                    # everything trains, nothing validates
     else:
@@ -119,7 +139,7 @@ def main() -> None:
         tr = tr.assign(**{TARGET: np.random.default_rng(cfg["seed"]).permutation(tr[TARGET].to_numpy())})
     # T53: the training targets pulled towards a teacher's out-of-fold predictions
     if t.get("distill"):
-        tr = tricks.distill_targets(tr, t["distill"])
+        tr = tricks.distill_targets(tr, t["distill"], a.fold)
     print(f"{name}: {len(tr)} training photographs, {len(va)} validation"
           + (f", {len(inner)} inner (epoch selection)" if len(inner) else ""))
 
@@ -137,7 +157,12 @@ def main() -> None:
         if augment and pl.get("dir"):
             # Pseudo-labelled test photographs (scripts/pseudo.py): for a fold
             # run, the teacher of this fold only, which never saw its photographs.
-            pt = pd.read_csv(Path(pl["dir"]) / f"{'all' if a.fold == 'all' else 'fold' + str(a.fold)}.csv")
+            if a.fold == "all":
+                part = "all"
+            else:
+                n_teach = len(list(Path(pl["dir"]).glob("fold*.csv")))
+                part = f"fold{teacher_fold(table, int(a.fold), cfg['split']['column'], n_teach)}"
+            pt = pd.read_csv(Path(pl["dir"]) / f"{part}.csv")
             if pl.get("frac", 1.0) < 1.0:
                 pt = pt.sample(frac=pl["frac"], random_state=cfg["seed"])
             paths += [cache_path(cfg, "test", i) for i in pt["image_id"]]
@@ -146,7 +171,7 @@ def main() -> None:
                 py = np.column_stack([py, np.full((len(py), targets.shape[1] - 1), np.nan, np.float32)])
             targets = np.concatenate([targets, py])
             n_pseudo = len(pt)
-            print(f"pseudo-labels: {len(pt)} test photographs from {pl['dir']}")
+            print(f"pseudo-labels: {len(pt)} test photographs from {pl['dir']}/{part}.csv")
         ds = make_dataset(cfg, paths, targets, augment=augment)
         g = torch.Generator().manual_seed(cfg["seed"])
         sampler = None

@@ -1,0 +1,3 @@
+# T53 leak test vs T53_nested_leaky: distilled from a proxy teacher that never saw the student's validation fold
+base: ../proxy.yaml
+train: {distill: {teacher: "data/work/teacher/nested/clean/fold{fold}.csv", alpha: 0.5}}

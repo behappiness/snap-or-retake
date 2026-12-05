@@ -1,0 +1,4 @@
+# Reference of the combination: the proxy on the 6-fold split (one strict group held out per fold), fresh seeds
+base: ../proxy.yaml
+seeds: [7, 8, 9]
+split: {n_folds: 6}

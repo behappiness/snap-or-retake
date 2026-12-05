@@ -246,20 +246,26 @@ def teacher_oof(spec: str) -> pd.Series:
     raise SystemExit(f"train.distill.teacher: {spec} is not a folder, csv or blend yaml")
 
 
-def distill_targets(tr: pd.DataFrame, c: dict) -> pd.DataFrame:
+def distill_targets(tr: pd.DataFrame, c: dict, fold: str) -> pd.DataFrame:
     """T53: label <- (1 - alpha) label + alpha teacher, on the training rows.
 
     The teacher's out-of-fold prediction of a training photograph in fold j
     comes from a model that was trained on the other folds, the student's
     validation fold among them: a mild leak (as in stacking), so a distilled
-    student's OOF is somewhat optimistic. The honest test is the hand-in model
-    (fold `all`) on the leaderboard, or a teacher fitted without the fold.
+    student's OOF is somewhat optimistic. A teacher path with `{fold}` is read
+    per student fold: scripts/nested_teacher.py writes teachers that never saw
+    that fold, and the same-strength leaky ones, to measure the leak.
     """
     c = _check(dict(c), {"teacher", "alpha"}, "train.distill")
-    teach = teacher_oof(c["teacher"]).reindex(tr["image_id"])
+    spec = c["teacher"]
+    if "{fold}" in spec:
+        if fold == "all":
+            raise SystemExit("train.distill.teacher: a per-fold teacher ({fold}) has no `all` part")
+        spec = spec.format(fold=fold)
+    teach = teacher_oof(spec).reindex(tr["image_id"])
     a = float(c.get("alpha", 0.5))
     y = tr[TARGET].to_numpy(np.float32)
     tv = teach.to_numpy(np.float32)
     mixed = np.where(np.isfinite(tv), (1 - a) * y + a * tv, y)
-    print(f"distill: {int(np.isfinite(tv).sum())} training labels mixed with {c['teacher']} (alpha {a})")
+    print(f"distill: {int(np.isfinite(tv).sum())} of {len(tv)} training labels mixed with {spec} (alpha {a})")
     return tr.assign(**{TARGET: mixed})

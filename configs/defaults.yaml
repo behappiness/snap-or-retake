@@ -31,19 +31,20 @@ data:
   mask_background: null      # T16 {fill: 128, margin: 0.002}: everything outside the (grown) page mask set to one grey
   side_features: null        # T14 {files: [csv, ...], columns: [...] or null (all numeric), slog: true}: per-photo numbers into the head
   views: null                # T15 a list of views, each a dict overriding data keys (work, cache_size, image_size, ...)
-  tiles: null                # T9 {size: 384, k: 8, score: std | blackhat (T10), source: null (= work)}
+  tiles: null                # T9 {size: 384, k: 8, score: std | blackhat (T10), source: null (= work)}  MEASURED WORSE (T9, T10)
 
 split:
   column: group_strict
   n_folds: 4
+  drop_fold: null             # T53 nested teacher: this fold's photographs are left out of training entirely
 
 model:
   name: smallcnn
   pretrained: true
   source: timm               # T36 timm | hf (Hugging Face AutoModel) | scratch (SmallCNN trunk, widths etc. below)
   pool: avg                  # avg | avgmax | gem | attn (T39 gated attention over positions) | textattn (T39 attention weighted by a text map)
-  layers: null               # T40 extra backbone stages / blocks to pool and concatenate, e.g. [-2, -3]
-  head: {kind: sigmoid, n_bins: 10, sigma: 0.05}   # T31 sigmoid | bins (softmax over bins, prediction = expectation)
+  layers: null               # T40 extra backbone stages / blocks to pool and concatenate, e.g. [-2, -3]  MEASURED WORSE
+  head: {kind: sigmoid, n_bins: 10, sigma: 0.05}   # T31 sigmoid | bins (softmax over bins, prediction = expectation)  bins MEASURED WORSE
   finetune: {mode: full, rank: 8, alpha: 16, last_n: 0, targets: null, train_norms: true}   # T41 full | lora | last_n (train only the last n stages/blocks)
   streams: shared            # T15 shared | separate backbones for the views
   dropout: 0.0
@@ -82,14 +83,14 @@ train:
   bgaug: null                # page-aware augmentation (src/bgaug.py); T24 lives in it as `perspective`
   mixup: null                # T25 {p: 0.5, alpha: 0.4, sigma: 0.1}: C-Mixup, partners drawn by label similarity
   loss: mse                  # mse | huber | bce
-  target: {transform: none, k: 20.0}   # T32 none | sqrt | log: the network learns f(usability), predicts f^-1
+  target: {transform: none, k: 20.0}   # T32 none | sqrt | log: the network learns f(usability), predicts f^-1  sqrt, log MEASURED WORSE
   extra_losses: {pair_rank: 0.0, margin: 0.05, plcc: 0.0}   # T30 weights of a pairwise ranking and a correlation loss
-  sampling: null             # T33/T34 {eval_ok0: 1.0, label_power: 0.0, adv_power: 0.0, adv_file: data/work/adv.csv}
+  sampling: null             # T33/T34 {eval_ok0: 1.0, label_power: 0.0, adv_power: 0.0, adv_file: data/work/adv.csv}  all three MEASURED WORSE
   ema: 0.0
   swa: null                  # T47 {start: 0.75}: average the weights of every epoch from this share of training on
-  sam: null                  # T48 {rho: 0.05, adaptive: false}: sharpness-aware minimisation
+  sam: null                  # T48 {rho: 0.05, adaptive: false}: sharpness-aware minimisation  MEASURED WORSE
   init_from: null            # T50 a model folder: start each fold/seed from its checkpoint (progressive resizing)
-  distill: null              # T53 {teacher: <oof csv or blend yaml>, alpha: 0.5}: train targets mixed with a teacher's OOF
+  distill: null              # T53 {teacher: <oof csv or blend yaml; {fold} = the student's fold>, alpha: 0.5}: train targets mixed with a teacher's OOF
   select: last               # last | inner | best
   shuffle_labels: false
   lp_epochs: 0
@@ -99,7 +100,7 @@ train:
   pseudo: null               # {dir: data/work/pseudo/<x>, frac: 1.0}
 
 predict:
-  tta: []                    # T60 for the saved validation predictions and test predictions: mirror, rot180, shift, scale
+  tta: []                    # T60 for the saved validation predictions and test predictions: mirror, rot180, shift, scale  (scale MEASURED WORSE)
   tta_shift: 16              # px for `shift`
   tta_scales: [0.9, 1.1]     # for `scale`
   adapt: null                # T58 {steps: 1, lr: 1.0e-4, views: [mirror, shift], params: norm}: per-photo adaptation (src/adapt.py)

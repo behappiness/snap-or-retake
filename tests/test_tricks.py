@@ -127,3 +127,34 @@ def test_blend_weights_sum_to_one():
 def test_calibrator_none_is_identity():
     p = np.linspace(0, 1, 11)
     assert np.allclose(Calibrator(None).fit(p, p)(p), p)
+
+
+# Switches measured worse (TRICKS.md, "Explicitly bad"): off in every combination config.
+REJECTED = {("data", "tiles"): None, ("model", "layers"): None, ("model", "head", "kind"): "sigmoid",
+            ("train", "target", "transform"): "none", ("train", "sampling"): None, ("train", "sam"): None}
+
+
+@pytest.mark.parametrize("f", sorted(Path("configs/combo").glob("*.yaml")), ids=str)
+def test_combination_has_no_rejected_trick(f):
+    cfg = load_config(f)
+    for path, off in REJECTED.items():
+        v = cfg
+        for k in path:
+            v = v[k]
+        assert v == off, f"{f}: {'.'.join(path)} = {v}"
+    assert "scale" not in cfg["predict"]["tta"]
+
+
+def test_teacher_fold_is_the_one_that_never_saw_the_validation_fold():
+    import pandas as pd
+
+    from src.data import assign_folds
+    from src.train import teacher_fold
+    df = pd.DataFrame({"group_strict": np.repeat(list("abcdef"), [380, 373, 285, 284, 278, 241])})
+    df["fold"] = assign_folds(df, "group_strict", 6)
+    four = assign_folds(df, "group_strict", 4)
+    for k in range(6):
+        t = teacher_fold(df, k, "group_strict", 4)
+        assert set(four[df["fold"] == k]) == {t}
+    df["fold"] = four
+    assert [teacher_fold(df, k, "group_strict", 4) for k in range(4)] == [0, 1, 2, 3]

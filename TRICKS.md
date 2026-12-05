@@ -54,6 +54,10 @@ hurt.
   - The screen ends with `scripts/promote.py`, which queues the ConvNeXt
     confirmations of the survivors (rule: dropped only if rejected or ≥ 0.005
     worse), best first.
+  - Lines run in order of start, not of finish: another worker may take the
+    next line while a job is still running. A line that needs a job's output
+    follows a `barrier`, or is a `cmd` that waits for the output's files
+    (4 Dec: `promote.py --only T31_bins` ran 8 minutes before T31 finished).
 - **Test-time tricks (T58, T60)** need no training:
   `scripts/repredict.py models/tricks/proxy models/tricks/T60_x --set
   "predict.tta=[mirror, rot180]"` re-predicts the proxy's own validation
@@ -65,6 +69,8 @@ hurt.
     the proxy (`compare.py`).
   - The *ensemble* score (the RMSE of the seed-mean prediction) is written
     in the notes when it tells a different story.
+  - "seed 42 only": decided early (staged testing); Δ is that seed against
+    the reference's seed 42, so no P.
 - **Defaults are off.** Every switch is off in `configs/defaults.yaml`, and
   every key a config may set is listed there. A misspelt key fails before
   training starts. Each run saves its resolved config as
@@ -107,6 +113,26 @@ Anything in between runs all three seeds. The decision is written to
 `models/tricks/<x>/decision.txt`. An early accept is not a free pass: it
 still goes through confirmation and ablation like every other kept trick.
 A 1-seed result is noted as such in the table.
+
+## Screen vs confirmation (5 Dec)
+
+The SmallCNN screen did not predict the ConvNeXt result, in either
+direction. Measured Δ single, SmallCNN → ConvNeXt:
+
+| trick | SmallCNN | ConvNeXt |
+|---|---|---|
+| T12 textmap | −0.0127 (1 seed) | −0.0002 |
+| T14 side features | −0.0126 | +0.0002 |
+| T39 attention pool | −0.0061 | +0.0016 |
+| T15 two streams | −0.0059 | −0.0050 |
+| T03 SAM corners | +0.0014 | −0.0025 |
+| T06 200 dpi | +0.0001 | −0.0023 |
+
+The screen's gains were mostly fixes for the small network's weaknesses;
+the two rectification gains appeared only with the strong one. So the
+screen is a filter for broken or clearly harmful tricks, not a ranking, and
+its drop rule (≥ 0.005 worse) may have dropped tricks that would help
+ConvNeXt (T31, T32, T34). Not rerun: their mechanisms gave no reason to.
 
 ## Selection bias (Occam's razor)
 
@@ -154,20 +180,20 @@ why "small +" results need the confirmation step below.
 |---|---|---|---|---|---|---|
 | 1 | Photograph, letterboxed | `data.work`, `image_size` | existing | – | baseline | |
 | 2 | Rectified A4 page (Otsu corners) | `data.work: data/work/rect` | existing | – | | on the proxy, row 35: +0.0001 alone; −0.0016 when averaged with the photo view |
-| 3 | Rectify from the SAM mask quad | `scripts/rectify.py --corners sam` → `data/work/rect_sam` | built | – | | SAM gives the quad for 60% of train and 70% of test photos (Otsu: 25% / 45%). Uncertain or missing masks fall back to Otsu |
+| 3 | Rectify from the SAM mask quad | `scripts/rectify.py --corners sam` → `data/work/rect_sam` | built | −0.0025 (0.98) vs T02 | + | SAM gives the quad for 60% of train and 70% of test photos (Otsu: 25% / 45%). Uncertain or missing masks fall back to Otsu. ConvNeXt, 95% [−0.0050, −0.0000]; SmallCNN +0.0014 |
 | 4 | Painted-out marker patches as corner cues | – | paused | – | | **Rules question.** The README allows "rectification from the page edges … the markers are gone, so there is no shortcut", and its allowed list "is exhaustive". Finding the marker patches recovers exactly that shortcut. Ask the course staff before building it |
 | 5 | Own page-corner network (no SAM at prediction) | – | not planned | – | | matters for the hand-in: SAM at prediction time is a grey area |
-| 6 | Rectify at 200 dpi A4 (2339 × 1654) | `--height 2339 --format npy` → `data/work/rect200` | built | – | | the labeller's own scale; lossless npy, about 13 GB |
+| 6 | Rectify at 200 dpi A4 (2339 × 1654) | `--height 2339 --format npy` → `data/work/rect200` | built | −0.0023 (0.99) vs T03 | + | the labeller's own scale; lossless npy, about 13 GB. ConvNeXt, 95% [−0.0041, −0.0005]; SmallCNN +0.0001 |
 | 7 | Higher resolutions (rect 1288, photo 1092) | `cache_size`, `image_size` | existing | – | | paused after fold 0 (rows 45–47) |
-| 8 | Crop to the page bbox, no warp | `--mode crop` → `data/work/crop` | built | – | | the camera's own pixels; the longer side becomes the height |
-| 9 | Native tiles plus a global view, gated-attention MIL | `data.tiles: {size, k}` | existing | – | | the tile attention is now sized for avgmax pooling (fixed today) |
-| 10 | Tiles chosen by the black-hat text map | `data.tiles.score: blackhat` | built | – | | `src/textmap.py`: pixel morphology, no detector |
+| 8 | Crop to the page bbox, no warp | `--mode crop` → `data/work/crop` | built | +0.0022 (0.04) vs T02 | bad | the camera's own pixels; the longer side becomes the height. ConvNeXt, 95% [−0.0003, +0.0047] |
+| 9 | Native tiles plus a global view, gated-attention MIL | `data.tiles: {size, k}` | existing | SmallCNN: rejected after fold 0 | bad | the tile attention is now sized for avgmax pooling (fixed today) |
+| 10 | Tiles chosen by the black-hat text map | `data.tiles.score: blackhat` | built | SmallCNN: rejected after fold 0 | bad | `src/textmap.py`: pixel morphology, no detector |
 | 11 | Sharpness-map input | `data.input: sharpness` | existing | – | | row 16: no |
-| 12 | Extra channels: text map, page mask | `data.extra_channels: [textmap, mask]` | built | – | | the first conv's extra input weights start at zero, so the pretrained network is unchanged at step 0 |
+| 12 | Extra channels: text map, page mask | `data.extra_channels: [textmap, mask]` | built | mask −0.0010 (0.86); textmap −0.0002 (0.60) | small + | the first conv's extra input weights start at zero, so the pretrained network is unchanged at step 0. ConvNeXt; 95% intervals include 0. textmap was −0.0127 on SmallCNN (1 seed): it fixed a weakness ConvNeXt does not have |
 | 13 | Colour vs grey | `data.channels` | existing | – | | rows 8, 34: no |
-| 14 | Scalar side features into the head | `data.side_features: {files, columns, slog}` | built | – | | standardised on the train rows after a signed log; `columns: null` means every numeric column |
-| 15 | Two-stream photo + rect in one network | `data.views`, `model.streams: shared \| separate` | built | – | | one image in: both views come from the same photograph |
-| 16 | Background greyed out by the mask | `data.mask_background: {fill, margin}` | built | – | | |
+| 14 | Scalar side features into the head | `data.side_features: {files, columns, slog}` | built | +0.0002 (0.42) | 0 | standardised on the train rows after a signed log; `columns: null` means every numeric column. ConvNeXt; −0.0126 on SmallCNN |
+| 15 | Two-stream photo + rect in one network | `data.views`, `model.streams: shared \| separate` | built | −0.0050 (1.00) | + | one image in: both views come from the same photograph. ConvNeXt, rect_sam view, 95% [−0.0081, −0.0022], ensemble −0.0055. In the 6-fold combination with the 200 dpi view |
+| 16 | Background greyed out by the mask | `data.mask_background: {fill, margin}` | built | +0.0009 (0.23) | small − | ConvNeXt |
 
 ## B. Augmentation
 
@@ -178,10 +204,10 @@ why "small +" results need the confirmation step below.
 | 19 | bgaug ablations (brightness off, …) | `train.bgaug.*` | existing | – | | the README calls brightness jitter a label risk: test with it off |
 | 20 | Looser SAM mask checks | `page_mask_sam.py` flags, `data.use_uncertain_masks` | existing | – | | |
 | 21 | Another photo's background | – | not planned | – | | |
-| 22 | bgaug on the native / rectified caches | `data.page_mask: sam \| full \| none` | built | – | | rectified pages: `full`, the whole image is page |
+| 22 | bgaug on the native / rectified caches | `data.page_mask: sam \| full \| none` | built | +0.0007 (0.15) vs T02 | small − | rectified pages: `full`, the whole image is page. ConvNeXt |
 | 23 | Synthetic damage with an analytic label | `train.damage` | existing | – | | rows 39–40: no |
-| 24 | Mild perspective of the whole photo | `train.bgaug.perspective: {p, strength}` | built | – | | the page area is kept, so the pixels per character change little |
-| 25 | C-Mixup | `train.mixup: {p, alpha, sigma}` | built | – | | mixes photographs with similar labels. Mixing blends quality itself, so this is a likely label risk |
+| 24 | Mild perspective of the whole photo | `train.bgaug.perspective: {p, strength}` | built | +0.0001 (0.46) | 0 | the page area is kept, so the pixels per character change little. ConvNeXt |
+| 25 | C-Mixup | `train.mixup: {p, alpha, sigma}` | built | +0.0025 (0.05) | bad | mixes photographs with similar labels. Mixing blends quality itself, so this is a likely label risk. ConvNeXt, 95% [−0.0004, +0.0053]: likely as feared: mixing blends the quality the label measures |
 | 26 | Blur / jitter / noise | `augment: blur \| jitter` | existing | – | **bad** (labs) | changes the very quality the label measures |
 
 ## C. Targets and losses
@@ -191,23 +217,23 @@ why "small +" results need the confirmation step below.
 | 27 | MSE / Huber / BCE | `train.loss` | existing | – | | Huber and BCE: no |
 | 28 | Auxiliary targets | `train.aux` | existing | – | | row 12 on ConvNeXt |
 | 29 | Ranking loss on synthetic damage | `train.rank` | existing | – | | rows 15, 19: no |
-| 30 | Pairwise rank / PLCC loss on real labels | `train.extra_losses: {pair_rank, margin, plcc}` | built | – | | |
-| 31 | Bins head (softmax, expectation) | `model.head: {kind: bins, n_bins, sigma}` | built | – | | |
-| 32 | Target transform | `train.target: {transform: sqrt \| log, k}` | built | – | | the breakdown shows strong shrinkage: bias +0.19 for usability < 0.2, −0.05 above 0.8 |
-| 33 | eval_ok handling | `train.sampling.eval_ok0` (0 = drop, 1 = as now) | built | – | | |
-| 34 | Sample weights: rare labels, test-likeness | `train.sampling: {label_power, adv_power, adv_file}` | built | – | | `adv.csv`: the test set is almost perfectly separable (T57), so there are few test-like train photos to up-weight |
+| 30 | Pairwise rank / PLCC loss on real labels | `train.extra_losses: {pair_rank, margin, plcc}` | built | pair_rank −0.0004 (0.68); plcc +0.0000 (0.49) | small + / 0 | ConvNeXt |
+| 31 | Bins head (softmax, expectation) | `model.head: {kind: bins, n_bins, sigma}` | built | SmallCNN +0.0052 (0.02) | bad | dropped at the screen (≥ 0.005 worse); its first run crashed on a bf16 decode, fixed 4 Dec |
+| 32 | Target transform | `train.target: {transform: sqrt \| log, k}` | built | SmallCNN: sqrt +0.0076; log rejected after fold 0 | bad | the breakdown shows strong shrinkage: bias +0.19 for usability < 0.2, −0.05 above 0.8. the shrinkage is real (T65) but a transform does not fix it |
+| 33 | eval_ok handling | `train.sampling.eval_ok0` (0 = drop, 1 = as now) | built | +0.0051, seed 42 only | bad | ConvNeXt, rejected after seed 42. Hypothesis: the eval_ok = 0 photographs still carry usable signal |
+| 34 | Sample weights: rare labels, test-likeness | `train.sampling: {label_power, adv_power, adv_file}` | built | SmallCNN: label +0.0106, adv +0.0064 | bad | `adv.csv`: the test set is almost perfectly separable (T57), so there are few test-like train photos to up-weight. dropped at the screen |
 
 ## D. Architecture
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
 | 35 | Any timm backbone | `model.name`, `timm_kwargs`, … | existing | – | | |
-| 36 | Commercially licensed backbones | `model.source: hf`, `model.name` | built (DINOv3 via timm; C-RADIO via HF, `einops` and `open_clip_torch` added to the image) | – | | Licences, details under "Licences" below. DINOv3: DINOv3 License, commercial use allowed. C-RADIO: NVIDIA Open Model License, commercial use allowed. DiT: no licence stated, excluded. RADIO / E-RADIO without the C-: non-commercial, excluded |
+| 36 | Commercially licensed backbones | `model.source: hf`, `model.name` | built (DINOv3 via timm; C-RADIO via HF, `einops` and `open_clip_torch` added to the image) | DINOv3: failed to train; C-RADIO-B +0.0061, seed 42 only | | Licences, details under "Licences" below. DINOv3: DINOv3 License, commercial use allowed. C-RADIO: NVIDIA Open Model License, commercial use allowed. DiT: no licence stated, excluded. RADIO / E-RADIO without the C-: non-commercial, excluded. DINOv3 at lr 1e-4: the features collapse within ~30 steps (constant predictions; overfit check of 16 photos, 5 Dec); at 2e-5 it learns, rerun as T36_dinov3_lr2e5 with a 2e-5 control arm. C-RADIO trains (train RMSE 0.05) but overfits; its interval [−0.0009, +0.0127] includes 0, so its other seeds run |
 | 37 | Other families (ConvNeXt V2, Swin, …) | config only | existing | – | | |
 | 38 | avg / avgmax / GeM | `model.pool` | existing | – | | avgmax kept (row 11) |
-| 39 | Gated / text-weighted attention pooling | `model.pool: attn \| textattn` | built | – | | the attention starts as a plain (text-weighted) average |
-| 40 | Intermediate-layer fusion | `model.layers: [-2, …]` | built | – | | earlier stages pooled and concatenated (`forward_intermediates`) |
-| 41 | LoRA / last-n fine-tuning | `model.finetune: {mode: lora \| last_n, rank, alpha, last_n, targets, train_norms}` | built | – | | own LoRA (no peft); ConvNeXt-T LoRA: 0.55 M trainable parameters |
+| 39 | Gated / text-weighted attention pooling | `model.pool: attn \| textattn` | built | attn +0.0016 (0.22); textattn +0.0032 (0.07) | small − / bad | the attention starts as a plain (text-weighted) average. ConvNeXt; attn was −0.0061 on SmallCNN |
+| 40 | Intermediate-layer fusion | `model.layers: [-2, …]` | built | +0.0081, seed 42 only | bad | earlier stages pooled and concatenated (`forward_intermediates`). ConvNeXt, rejected after seed 42 |
+| 41 | LoRA / last-n fine-tuning | `model.finetune: {mode: lora \| last_n, rank, alpha, last_n, targets, train_norms}` | built | lora +0.0001 (0.47); last2 +0.0024 (0.05) | 0 / bad | own LoRA (no peft); ConvNeXt-T LoRA: 0.55 M trainable parameters. ConvNeXt |
 | 42 | Ridge / SVR / kNN on frozen embeddings | `scripts/embed.py` → `scripts/frozen_head.py` | built | – | | writes standard `_val.csv` and test predictions, so blends take it as a member |
 
 ## E. Training
@@ -218,30 +244,30 @@ why "small +" results need the confirmation step below.
 | 44 | Muon | `train.optimizer: muon` | existing | – | | no |
 | 45 | LP-FT | `train.lp_epochs` | existing | – | | no |
 | 46 | EMA | `train.ema` | existing | – | 0 | rows 55–56: a cosine to zero already ends with small steps |
-| 47 | SWA | `train.swa: {start}` | built | – | | BN statistics are recomputed; not combined with EMA or `select` |
-| 48 | SAM optimizer | `train.sam: {rho, adaptive}` | built | – | | two passes per step (about 2× the cost); needs `accum: 1` |
+| 47 | SWA | `train.swa: {start}` | built | −0.0001 (0.71) | small + | BN statistics are recomputed; not combined with EMA or `select`. ConvNeXt, 95% [−0.0004, +0.0003] |
+| 48 | SAM optimizer | `train.sam: {rho, adaptive}` | built | SmallCNN: rejected after fold 0 | bad | two passes per step (about 2× the cost); needs `accum: 1` |
 | 49 | Seeds inside one config | `seeds: [42, 1, 2]` | built | – | n/a | `scripts/run.py`, `src/results.py`; every experiment |
 | 50 | Progressive resizing / init from a run | `train.init_from: <folder>` | built | – | | the same fold and seed's checkpoint; ViT position embeddings are resampled |
 | 51 | Inner hold-out epoch selection | `train.select: inner` | existing | – | | |
 | 52 | Train on all data | `--fold all` | existing | – | | |
-| 53 | Distil the ensemble into one network | `train.distill: {teacher, alpha}` | built | – | | teacher: a folder, a csv or a blend yaml (OOF). The OOF teacher's own training saw the other folds, a mild leak noted in `src/tricks.py` |
+| 53 | Distil the ensemble into one network | `train.distill: {teacher, alpha}` | built | −0.0077, seed 42 only | + (leak?) | teacher: a folder, a csv or a blend yaml (OOF). The OOF teacher's own training saw the other folds, a mild leak noted in `src/tricks.py`. ConvNeXt, accepted after seed 42. Part of it may be the leak; measured by T53_nested_clean vs T53_nested_leaky (`scripts/nested_teacher.py`): same-strength proxy teachers that did / did not see the student's fold |
 
 ## F. Test pixels and domain shift
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
-| 54 | Soft pseudo-labels, per-fold teachers | `train.pseudo`, `scripts/pseudo.py` | existing | – | + | row 17 |
-| 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | – | | `data/work/pseudo/views11` = the 0.12544 blend, per fold |
+| 54 | Soft pseudo-labels, per-fold teachers | `train.pseudo`, `scripts/pseudo.py` | existing | −0.0039 (1.00) | + | row 17. ConvNeXt, 95% [−0.0066, −0.0012] |
+| 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | −0.0055, seed 42 only | + | `data/work/pseudo/views11` = the 0.12544 blend, per fold. ConvNeXt, accepted after seed 42; replaces T54. Teachers checked: all 11 members use the proxy's folds. On the 6-fold split each fold takes the 4-fold teacher that holds its group (`teacher_fold` in src/train.py) |
 | 56 | SSL continued pretraining on train + test pixels | – | left out | – | | left out for now (decision 2026-12-04): a DINO-style teacher/student loop, multi-crop and many GPU hours |
 | 57 | Find the "separately photographed" test pages | `scripts/test_shift.py [emb] --blend` | built | – | n/a | Test median p_test 0.99 against a train median of 0.01; 89% of test photos lie above the train p99. Photo-vs-rect disagreement is not higher on test (but test predictions are 4-fold means and therefore smoother). The kNN distance needs `scripts/embed.py` first |
-| 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}`; measured with `scripts/repredict.py` | built | – | | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo |
+| 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}`; measured with `scripts/repredict.py` | built | +0.0000 (0.26) | 0 | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo. ConvNeXt |
 
 ## G. Prediction and ensembling
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
-| 59 | Mirror TTA | `predict.tta: [mirror]` / `--tta` | existing | – | | |
-| 60 | rot180 / shift / scale TTA | `predict.tta: [mirror, rot180, shift, scale]`, `tta_shift`, `tta_scales`; measured with `scripts/repredict.py` | built | – | | applied to the saved validation predictions too, so the OOF reflects it |
+| 59 | Mirror TTA | `predict.tta: [mirror]` / `--tta` | existing | −0.0003 (0.91) | small + | ConvNeXt, ensemble 0.0000 |
+| 60 | rot180 / shift / scale TTA | `predict.tta: [mirror, rot180, shift, scale]`, `tta_shift`, `tta_scales`; measured with `scripts/repredict.py` | built | rot180 on rect −0.0013 (1.00); mirror+shift −0.0006 (1.00); mirror+scale +0.0445; all four +0.0132 | small + / bad | applied to the saved validation predictions too, so the OOF reflects it. ConvNeXt. scale changes the page's size at the input, which the label depends on: never use it |
 | 61 | Linear / isotonic calibration | blend yaml `calibrate:` | built | views11: linear +0.0007, isotonic +0.0015 | **small − / bad** | Measured nested on the views11 blend (no proxy needed). Isotonic overfits the 4-fold steps; the linear map moves between folds. Retry on a single model, whose shrinkage is larger |
 | 62 | View-balanced blend as a script | `scripts/blend.py configs/blends/views11.yaml` | built | – | n/a | reproduces OOF 0.1024 and the submitted file (max diff 5e-6) |
 | 63 | Caruana / NNLS / rank average, nested CV | blend yaml `method:` | built | views11: caruana +0.0008, nnls +0.0008, rank +0.0004 | **small −** | With two near-equal members the fold weights swing from 0.34 to 0.69: fitted weights are noise, and a fixed 50/50 wins. Retry with more, more diverse members |
@@ -284,3 +310,15 @@ Only weights whose licence allows commercial use:
 | Second-round pseudo-labels | rows 25, 29 | the student copies the teacher's own errors back; P(better) 0.03 |
 | Learned blend weights for two near-equal views | T63, today | the fold weights swing from 0.34 to 0.69: they fit noise |
 | Isotonic calibration of the blend | T61, today | 4 folds × ~450 photos is too few for a step function; +0.0015 |
+| Scale TTA (`predict.tta: scale`) | T60, 5 Dec | +0.0445 with mirror: it changes the page's size at the input, and the label depends on it |
+| Intermediate-layer fusion (`model.layers`) | T40, 5 Dec | +0.0081 (seed 42); no reason found |
+| Dropping eval_ok = 0 photographs (`sampling.eval_ok0: 0`) | T33, 5 Dec | +0.0051 (seed 42); hypothesis: they still carry signal |
+| Bins head (`model.head.kind: bins`) | T31, 5 Dec | SmallCNN +0.0052 (P 0.02) |
+| Target transform sqrt / log | T32, 4 Dec | SmallCNN +0.0076 / rejected after fold 0 |
+| Label / test-likeness sample weights | T34, 4 Dec | SmallCNN +0.0106 / +0.0064 |
+| Tiles, std or black-hat chosen (`data.tiles`) | T9, T10, 4 Dec | SmallCNN: rejected after fold 0 |
+| SAM optimizer (`train.sam`) | T48, 4 Dec | SmallCNN: rejected after fold 0 |
+
+These switches are marked MEASURED WORSE in `configs/defaults.yaml`, and
+`tests/test_tricks.py` fails if a combination config (`configs/combo/`)
+turns one on.
