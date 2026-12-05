@@ -134,7 +134,8 @@ def test_calibrator_none_is_identity():
 REJECTED = {("data", "tiles"): None, ("model", "layers"): None, ("model", "head", "kind"): "sigmoid",
             ("train", "target", "transform"): "none", ("train", "sampling", "eval_ok0"): 1.0,
             ("train", "sampling", "label_power"): 0.0, ("train", "sampling", "adv_power"): 0.0,
-            ("train", "sam"): None, ("train", "distill"): None}
+            ("train", "sam"): None, ("train", "distill"): None,
+            ("train", "sampling", "page_power"): 0.0, ("train", "page_pairs"): None}
 
 
 @pytest.mark.parametrize("f", sorted(Path("configs/combo").glob("*.yaml")), ids=str)
