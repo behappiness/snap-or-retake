@@ -472,8 +472,9 @@ def main() -> None:
         # lab 4 extra E3: it measures how much that flatters the score).
         final.load_state_dict(best[1])
         print(f"{name}: keeping epoch {best[2]} ({select})")
-    torch.save({"config": cfg, "state_dict": final.state_dict(), "fold": a.fold},
-               out / f"{name}.pt")
+    if t.get("save_checkpoint", True):             # off: a comparison run that only needs its *_val.csv
+        torch.save({"config": cfg, "state_dict": final.state_dict(), "fold": a.fold},
+                   out / f"{name}.pt")
     pd.DataFrame(log).to_csv(out / f"{name}_log.csv", index=False)
     summary = {}
     if val_dl is not None:
@@ -493,7 +494,7 @@ def main() -> None:
         print(f"{name}: validation RMSE {summary['val_rmse_eval_ok']:.4f} "
               f"on {summary['n_eval_ok']} photographs (eval_ok)")
     tracking.finish(summary)
-    print(f"-> {out / (name + '.pt')}")
+    print(f"-> {out / (name + '.pt')}" if t.get("save_checkpoint", True) else f"-> {out} (no checkpoint)")
 
 
 if __name__ == "__main__":

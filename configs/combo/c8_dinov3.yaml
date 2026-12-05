@@ -1,0 +1,5 @@
+# c8 vs c7_rectv4: the same combination on the DINOv3 ConvNeXt-T (lr 2e-5, T36: -0.0039 on the photo view).
+# No checkpoints (disk): if it wins, it is retrained with them for test predictions
+base: c7_rectv4.yaml
+model: {name: convnext_tiny.dinov3_lvd1689m}
+train: {lr: 2.0e-5, save_checkpoint: false}

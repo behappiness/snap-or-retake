@@ -1,0 +1,4 @@
+# T78 vs T74_rect_v4: DINOv3 ConvNeXt-T (lr 2e-5, T36) on the rect view of the v4 corners. No checkpoints (disk)
+base: T74_rect_v4.yaml
+model: {name: convnext_tiny.dinov3_lvd1689m}
+train: {lr: 2.0e-5, save_checkpoint: false}

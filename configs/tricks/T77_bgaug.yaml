@@ -1,0 +1,5 @@
+# T77 vs proxy: the full page-aware augmentation (A06; EXPERIMENTS row 43: -0.0034 on the full config at
+# 16 epochs) on the proxy, hand-marked masks. No checkpoints (disk)
+base: ../proxy.yaml
+data: {mask_dir: mask_final}
+train: {bgaug: {background: {p: 0.7}, place: {rotate_p: 0.5, move_p: 0.2}, brightness: {p: 1.0, factor: [0.9, 1.1]}}, save_checkpoint: false}

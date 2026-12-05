@@ -100,6 +100,7 @@ train:
   aux: null
   rank: null
   pseudo: null               # {dir: data/work/pseudo/<x>, frac: 1.0}
+  save_checkpoint: true      # false: only the *_val.csv (comparison runs on a full disk; no test predictions then)
 
 predict:
   tta: []                    # T60 for the saved validation predictions and test predictions: mirror, rot180, shift, scale  (scale MEASURED WORSE)
