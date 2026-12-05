@@ -134,6 +134,20 @@ screen is a filter for broken or clearly harmful tricks, not a ranking, and
 its drop rule (≥ 0.005 worse) may have dropped tricks that would help
 ConvNeXt (T31, T32, T34). Not rerun: their mechanisms gave no reason to.
 
+## Combination confirmed (5 Dec)
+
+`configs/combo/c6_combo.yaml` (T15 two streams with the rectified page as
+the second view, its corners from SAM (T03) at 200 dpi (T06), and T55
+pseudo-labels on the test photographs) against
+`configs/combo/c6_proxy.yaml`, on the 6-fold `group_strict` split with fresh
+seeds 7, 8, 9 (data that played no part in choosing the tricks): 0.1067 vs
+0.1148, −0.0081, 95% [−0.0108, −0.0054], P(better) 1.00; seed ensembles
+0.1056 vs 0.1114. The parts were chosen on the 4-fold split; the sum of
+their separate gains there (T15 −0.0050, T03 −0.0025, T06 −0.0023, T55
+−0.0055) is −0.0153, so they overlap, as expected for three that all
+change the page view.
+Ablations next.
+
 ## Selection bias (Occam's razor)
 
 We test about 40 tricks and settings on the same 1794 photographs of 60
@@ -203,6 +217,9 @@ why "small +" results need the confirmation step below.
 | 18 | Page-aware background edit | `train.bgaug` | existing | – | | ConvNeXt yes, DINOv2 no |
 | 19 | bgaug ablations (brightness off, …) | `train.bgaug.*` | existing | – | | the README calls brightness jitter a label risk: test with it off |
 | 20 | Looser SAM mask checks | `page_mask_sam.py` flags, `data.use_uncertain_masks` | existing | – | | |
+| 69 | SAM candidate chosen by a ranker learned from the hand marks | `page_mask_sam.py --ranker`, `scripts/sam_ranker.py` | built | masks, not RMSE: chosen right 92.2% → 97.5% of 1327 marked photographs (5-fold by page); the 140 marked bad: 30% → 79% | + (masks) | confident (p ≥ 0.9) 90.5% of train, 90.8% of test, against 64% / 74% by the checks; on photographs the checks call uncertain, the confident ones are right 95.8% (151 marked). `data/work/mask_sam_v3`; not yet used by any cache. Its effect on RMSE is the rect cache rebuilt from it |
+| 70 | Paper-state features from the raw SAM outline (bends, torn / folded corners, holes, tilt) | `scripts/mask_features.py` → `data.side_features` | built | stacked on c6_combo's OOF: +0.0003, 95% [−0.0011, +0.0017] | 0 | they relate to the label (Spearman: bend −0.39, solidity +0.36) and weakly to c6_combo's residual (±0.17), but a 6-fold-by-page stack of prediction + features gains nothing over the prediction alone: the network already sees the outline. Not tried as a side input of the network |
+| 71 | Margin around the rectified page | `scripts/rectify.py --margin` | built | – | | the warp maps the corners onto the border, so the paper's edges are cut; `--margin m` shows m of each side around the page (the page m smaller for every photograph alike). Not run: a 200 dpi cache is 13 GB |
 | 21 | Another photo's background | – | not planned | – | | |
 | 22 | bgaug on the native / rectified caches | `data.page_mask: sam \| full \| none` | built | +0.0007 (0.15) vs T02 | small − | rectified pages: `full`, the whole image is page. ConvNeXt |
 | 23 | Synthetic damage with an analytic label | `train.damage` | existing | – | | rows 39–40: no |
@@ -228,7 +245,7 @@ why "small +" results need the confirmation step below.
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
 | 35 | Any timm backbone | `model.name`, `timm_kwargs`, … | existing | – | | |
-| 36 | Commercially licensed backbones | `model.source: hf`, `model.name` | built (DINOv3 via timm; C-RADIO via HF, `einops` and `open_clip_torch` added to the image) | DINOv3: failed to train; C-RADIO-B +0.0061, seed 42 only | | Licences, details under "Licences" below. DINOv3: DINOv3 License, commercial use allowed. C-RADIO: NVIDIA Open Model License, commercial use allowed. DiT: no licence stated, excluded. RADIO / E-RADIO without the C-: non-commercial, excluded. DINOv3 at lr 1e-4: the features collapse within ~30 steps (constant predictions; overfit check of 16 photos, 5 Dec); at 2e-5 it learns, rerun as T36_dinov3_lr2e5 with a 2e-5 control arm. C-RADIO trains (train RMSE 0.05) but overfits; its interval [−0.0009, +0.0127] includes 0, so its other seeds run |
+| 36 | Commercially licensed backbones | `model.source: hf`, `model.name` | built (DINOv3 via timm; C-RADIO via HF, `einops` and `open_clip_torch` added to the image) | DINOv3: failed to train at lr 1e-4; at 2e-5 −0.0039 (0.98), 3 seeds; C-RADIO-B +0.0061, seed 42 only | | Licences, details under "Licences" below. DINOv3: DINOv3 License, commercial use allowed. C-RADIO: NVIDIA Open Model License, commercial use allowed. DiT: no licence stated, excluded. RADIO / E-RADIO without the C-: non-commercial, excluded. DINOv3 at lr 1e-4: the features collapse within ~30 steps (constant predictions; overfit check of 16 photos, 5 Dec); at 2e-5 it learns, rerun as T36_dinov3_lr2e5 with a 2e-5 control arm. C-RADIO trains (train RMSE 0.05) but overfits; its interval [−0.0009, +0.0127] includes 0, so its other seeds run (requeued 5 Dec with `--force`: the saved config only lacked the new `split.drop_fold: null`). DINOv3 at 2e-5 against the proxy at 1e-4: 0.1128 vs 0.1167, 95% [−0.0082, −0.0001]; this changes the backbone and the learning rate, so it is credited to neither until the 2e-5 ImageNet control (T36_lr2e5) is in |
 | 37 | Other families (ConvNeXt V2, Swin, …) | config only | existing | – | | |
 | 38 | avg / avgmax / GeM | `model.pool` | existing | – | | avgmax kept (row 11) |
 | 39 | Gated / text-weighted attention pooling | `model.pool: attn \| textattn` | built | attn +0.0016 (0.22); textattn +0.0032 (0.07) | small − / bad | the attention starts as a plain (text-weighted) average. ConvNeXt; attn was −0.0061 on SmallCNN |
@@ -250,7 +267,7 @@ why "small +" results need the confirmation step below.
 | 50 | Progressive resizing / init from a run | `train.init_from: <folder>` | built | – | | the same fold and seed's checkpoint; ViT position embeddings are resampled |
 | 51 | Inner hold-out epoch selection | `train.select: inner` | existing | – | | |
 | 52 | Train on all data | `--fold all` | existing | – | | |
-| 53 | Distil the ensemble into one network | `train.distill: {teacher, alpha}` | built | −0.0077, seed 42 only | + (leak?) | teacher: a folder, a csv or a blend yaml (OOF). The OOF teacher's own training saw the other folds, a mild leak noted in `src/tricks.py`. ConvNeXt, accepted after seed 42. Part of it may be the leak; measured by T53_nested_clean vs T53_nested_leaky (`scripts/nested_teacher.py`): same-strength proxy teachers that did / did not see the student's fold |
+| 53 | Distil the ensemble into one network | `train.distill: {teacher, alpha}` | built | −0.0077, seed 42 only; leak test: clean +0.0082, leaky −0.0071 (3 seeds each) | **bad (leak)** | teacher: a folder, a csv or a blend yaml (OOF). An OOF teacher's prediction for a training photograph comes from a model that saw the student's validation fold. Leak test (5 Dec, `scripts/nested_teacher.py`): proxy teachers of equal strength (two folds each) that did not / did see the student's fold. Against the proxy (0.1167): clean 0.1249 (+0.0082, 95% [+0.0043, +0.0119]), leaky 0.1096 (−0.0071, [−0.0101, −0.0043]); leaky vs clean −0.0153 [−0.0186, −0.0117]. A clean teacher makes the student worse; the whole gain, and more, is the leak. T53_distill's −0.0077 is not a real gain |
 
 ## F. Test pixels and domain shift
 
@@ -318,6 +335,7 @@ Only weights whose licence allows commercial use:
 | Label / test-likeness sample weights | T34, 4 Dec | SmallCNN +0.0106 / +0.0064 |
 | Tiles, std or black-hat chosen (`data.tiles`) | T9, T10, 4 Dec | SmallCNN: rejected after fold 0 |
 | SAM optimizer (`train.sam`) | T48, 4 Dec | SmallCNN: rejected after fold 0 |
+| Distillation from an OOF teacher (`train.distill`) | T53, 5 Dec | a leak, not a gain: with a teacher that never saw the student's fold, +0.0082 |
 
 These switches are marked MEASURED WORSE in `configs/defaults.yaml`, and
 `tests/test_tricks.py` fails if a combination config (`configs/combo/`)

@@ -24,23 +24,26 @@ equalised (CLAHE, --clahe) so that a dark photograph is segmented like a bright 
            0 turns it off); all with negative points at up to
            --negatives other large bright regions without text (a white
            wall, a table top), so that SAM leaves them out;
-4. choose  among the candidates of all prompts covering at least --min-share
-           of the photograph and holding at least --min-cover of the page's
-           text (of the bright region, if there is too little text to
-           trust), with predicted quality at least --min-score (if none
-           is, among all): an A4-shaped one first (on a white table colour
-           cannot tell the page from the table), touching the photo's frame
-           least, and the one whose edge looks most like a page's: paper
-           (the colour between the text lines) just inside it, something
-           else just outside. A text block, or the page with the table
-           under it, loses;
+4. choose  with --ranker, the candidate a model trained on the hand marks
+           rates highest (scripts/sam_ranker.py: it weighs the measurements
+           below, a loose four-corner fit among them, so a folded or torn
+           page still counts). Without: among the candidates of all prompts
+           covering at least --min-share of the photograph and holding at
+           least --min-cover of the page's text (of the bright region, if
+           there is too little text to trust), with predicted quality at
+           least --min-score (if none is, among all): an A4-shaped one first
+           (on a white table colour cannot tell the page from the table),
+           touching the photo's frame least, and the one whose edge looks
+           most like a page's: paper (the colour between the text lines)
+           just inside it, something else just outside;
 5. finish  fill holes; with --hull (the default) take the convex hull, so a
            hand or a torn notch over the page counts as page; with --quad
            (the default) add the quadrilateral of the hull's four longest
            edges, extended and intersected, so that a shadowed corner SAM
            left out is page again.
-6. trust   a mask is marked uncertain (value 200; src/bgaug.py leaves the
-           photograph's background alone) unless all of these hold: its
+6. trust   with --ranker, a mask is uncertain (value 200; src/bgaug.py leaves
+           the photograph's background alone) if the ranker's probability
+           is below --min-p. Without, it is uncertain unless all of these hold: its
            outline simplifies to four corners (--corner-eps); at least
            --min-support of its boundary off the photo's frame runs along an
            image edge (a page's paper edge, not a shadow or a uniform
@@ -50,7 +53,9 @@ equalised (CLAHE, --clahe) so that a dark photograph is segmented like a bright 
            hue (--paper-chroma); it holds at least --min-text of all the text
            in the photograph (not some other bright object).
 
-Writes <out>/<split>_<size>/<image_id>.png (255 = page; 200 = page, but its
+Writes <out>/<split>_<size>_raw/<image_id>.png (the chosen candidate as SAM
+gave it, before step 5: the paper's own outline, folds and tears included),
+<out>/<split>_<size>/<image_id>.png (255 = page; 200 = page, but its
 outline is not page-like: simplified to --corner-eps of its perimeter it
 is not a quadrilateral, typically a deep shadow cut a part away, so the
 augmentation leaves that photograph's background alone), <out>/<split>_<size>.csv
@@ -63,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pickle
 from pathlib import Path
 
 import cv2
@@ -166,38 +172,91 @@ def edge_score(mask: np.ndarray, lab: np.ndarray, paper: np.ndarray, width: int)
     return d_out - d_in
 
 
-def choose(masks: np.ndarray, scores: np.ndarray, text: np.ndarray, guess: np.ndarray, lab: np.ndarray,
-           edges: np.ndarray, a) -> int:
-    """Among plausible candidates, the one that is A4-shaped (--shape-weight), touches the photo's frame
-    least (--frame-weight), and whose edge looks most like a page's: paper inside and something else
-    outside (`edge_score`), along a real image edge (`edge_support`, --support-weight).
+PROMPTS = ["points", "box", "textbox"]
+RANKER_FEATURES = ["score", "share", "cover", "edge", "support_raw", "corners_c", "aspect", "frame", "paper", "text",
+                   "solidity", "qfit", "qaspect", "ok", "a4", "share_rel", "support_rel", "edge_rel", "prompt_i", "level"]
 
-    The shape comes first because colour fails on a white table: the page
-    has paper-like table on both sides of its edge, so the page together with
-    the table wins on colour, and a text block often does as well. Both are
-    rarely four-cornered with A4's sides (5 Dec hand marks: 85% of the true
-    pages were, 31% of the wrong choices). Plausible: at least --min-share of
-    the photograph, predicted quality at least --min-score, and holding at
-    least --min-cover of the page's text; when the photograph shows too
-    little text to trust (a very dark page), of the bright-region guess
-    instead. With none plausible (often "text" found off the page), the same
-    ranking over all candidates.
+
+def soft_quad(m: np.ndarray) -> tuple[float, float]:
+    """How four-cornered the hull is, however warped: the loosest of a few simplifications that
+    gives four corners, as (its area / the hull's area, its sides' ratio); (0, 0) if none does."""
+    cnts, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return 0.0, 0.0
+    h = cv2.convexHull(max(cnts, key=cv2.contourArea))
+    for eps in (0.01, 0.02, 0.03, 0.05, 0.08):
+        ap = cv2.approxPolyDP(h, eps * cv2.arcLength(h, True), True)
+        if len(ap) < 4:
+            break
+        if len(ap) == 4:
+            q = ap.reshape(4, 2).astype(np.float64)
+            sides = [np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4)]
+            a1, a2 = (sides[0] + sides[2]) / 2, (sides[1] + sides[3]) / 2
+            return float(cv2.contourArea(ap) / max(cv2.contourArea(h), 1)), float(max(a1, a2) / max(min(a1, a2), 1e-6))
+    return 0.0, 0.0
+
+
+def candidates(masks: np.ndarray, scores: np.ndarray, prompts: list[str], text: np.ndarray, guess: np.ndarray,
+               lab: np.ndarray, edges: np.ndarray, text_all: np.ndarray, a) -> pd.DataFrame:
+    """One row per SAM candidate: what `choose` and the learned ranker (scripts/sam_ranker.py) see.
+
+    Plausible (`ok`): at least --min-share of the photograph, predicted
+    quality at least --min-score, and holding at least --min-cover of the
+    page's text; when the photograph shows too little text to trust (a very
+    dark page), of the bright-region guess instead. Shape is measured both
+    strictly (`a4`: four corners at --corner-eps, sides' ratio in
+    --shape-aspect) and loosely (`qfit`, `qaspect`, `solidity`), so that a
+    folded, bent or torn page still looks like a page to the ranker.
     """
     ref = text if text.sum() >= 0.002 * text.size else guess
-    cover = [(m & ref).sum() / max(ref.sum(), 1) for m in masks]
-    big = [m.mean() >= a.min_share for m in masks]
-    ok = [k for k in range(len(masks)) if cover[k] >= a.min_cover and scores[k] >= a.min_score and big[k]]
     paper = paper_colour(lab, text if ref is text else guess)
     width = max(3, round(0.015 * max(text.shape)))
+    rows = []
+    for k, (m0, q, pr) in enumerate(zip(masks, scores, prompts, strict=True)):
+        m = finish(m0, a.hull, a.quad)
+        fit, aspect = soft_quad(m0)
+        rows.append({"prompt": pr, "level": k % 3, "score": float(q), "share": float(m.mean()),
+                     "raw_share": float(m0.mean()), "cover": float((m0 & ref).sum() / max(ref.sum(), 1)),
+                     "edge": edge_score(m0, lab, paper, width), "support_raw": edge_support(m0, edges),
+                     **checks(m, edges, lab, paper, text_all, a),
+                     "solidity": float(m0.sum() / max(m.sum(), 1)), "qfit": fit, "qaspect": aspect})
+    t = pd.DataFrame(rows)
+    t["ok"] = (t.cover >= a.min_cover) & (t.score >= a.min_score) & (t.raw_share >= a.min_share)
+    t["a4"] = (t.corners == 4) & t.aspect.between(*a.shape_aspect)
+    t["corners_c"] = t.corners.clip(upper=12)
+    t["share_rel"] = t.share / max(t.share.max(), 1e-6)
+    t["support_rel"] = t.support_raw - t.support_raw.max()
+    t["edge_rel"] = t.edge - t.edge.max()
+    t["prompt_i"] = t.prompt.map(PROMPTS.index)
+    return t
 
-    def rank(k: int) -> float:
-        r = edge_score(masks[k], lab, paper, width) + a.support_weight * edge_support(masks[k], edges)
-        if a.shape_weight or a.frame_weight:
-            c = checks(finish(masks[k], a.hull, a.quad), edges, lab, paper, text, a)
-            a4 = c["corners"] == 4 and a.shape_aspect[0] <= c["aspect"] <= a.shape_aspect[1]
-            r += a.shape_weight * a4 - a.frame_weight * c["frame"]
-        return r
-    return max(ok or range(len(masks)), key=rank)
+
+def choose(t: pd.DataFrame, a, ranker=None) -> tuple[int, float]:
+    """The chosen candidate, and the ranker's probability that it is the page (nan without a ranker).
+
+    With --ranker: the candidate the learned ranker rates highest (trained on
+    the hand marks, scripts/sam_ranker.py; 5 Dec, 1327 marks, cross-validated
+    by page: 98% of the marked pages right, against 92% by the rule below).
+
+    Without: among plausible candidates (if none is, among all: often "text"
+    found off the page), the one that is A4-shaped (--shape-weight), touches
+    the photo's frame least (--frame-weight), and whose edge looks most like
+    a page's: paper inside and something else outside (`edge_score`), along a
+    real image edge (`edge_support`, --support-weight). The shape comes first
+    because colour fails on a white table: the page has paper-like table on
+    both sides of its edge, so the page together with the table wins on
+    colour, and a text block often does as well. Both are rarely
+    four-cornered with A4's sides (5 Dec hand marks: 85% of the true pages
+    were, 31% of the wrong choices).
+    """
+    if ranker is not None:
+        p = ranker.predict_proba(t[RANKER_FEATURES].astype(float))[:, 1]
+        return int(np.argmax(p)), float(p.max())
+    rank = t.edge + a.support_weight * t.support_raw
+    if a.shape_weight or a.frame_weight:
+        rank = rank + a.shape_weight * t.a4 - a.frame_weight * t.frame
+    pool = rank[t.ok] if t.ok.any() else rank
+    return int(pool.idxmax()), float("nan")
 
 
 def equalise(bgr: np.ndarray, clip: float) -> np.ndarray:
@@ -358,10 +417,10 @@ class Segmenter:
         return masks, out.iou_scores[0, 0].cpu().numpy()
 
 
-def truth_masks(marks: Path, masks: Path, size: int) -> dict[str, np.ndarray]:
+def truth_masks(marks: Path, size: int) -> dict[str, np.ndarray]:
     """The true page of each hand-checked training photograph (scripts/label_masks.py read), at `size`.
 
-    "good": the mask it was shown (in `masks`, the masks of that round);
+    "good": the mask it was shown (data/work/<masks>/train_512, the round it was marked on);
     "bad": the polygon drawn on it (corners as fractions of width and height).
     """
     out = {}
@@ -370,7 +429,7 @@ def truth_masks(marks: Path, masks: Path, size: int) -> dict[str, np.ndarray]:
         s = size / max(img.shape)
         h, w = round(img.shape[0] * s), round(img.shape[1] * s)     # as main() resizes
         if r.verdict == "good":
-            out[r.image_id] = cv2.imread(str(masks / f"{r.image_id}.png"), cv2.IMREAD_GRAYSCALE) > 0
+            out[r.image_id] = cv2.imread(f"data/work/{r.masks}/train_512/{r.image_id}.png", cv2.IMREAD_GRAYSCALE) > 0
         elif r.verdict == "bad" and isinstance(r.corners, str):
             m = np.zeros((h, w), np.uint8)
             pts = np.array([[x * w, y * h] for x, y in json.loads(r.corners)], np.int32)
@@ -411,6 +470,9 @@ def main() -> None:
     ap.add_argument("--shape-aspect", type=float, nargs=2, default=(1.2, 1.7), help="A4 in perspective")
     ap.add_argument("--frame-weight", type=float, default=100.0,
                     help="penalty per share of the candidate's boundary on the photo's frame (a table top)")
+    ap.add_argument("--ranker", type=Path, help="choose with this learned ranker (scripts/sam_ranker.py), "
+                    "and trust a mask when its probability is at least --min-p, instead of the checks below")
+    ap.add_argument("--min-p", type=float, default=0.9, help="with --ranker: a mask is confident from this probability")
     g = ap.add_argument_group("trust: a mask failing any of these is marked uncertain (value 200)")
     g.add_argument("--corner-eps", type=float, default=0.02, help="outline simplified to this share of its "
                    "perimeter must have four corners")
@@ -431,12 +493,11 @@ def main() -> None:
     ap.add_argument("--emb-cache", type=Path, help="keep SAM's image encodings here (tuning without the encoder)")
     ap.add_argument("--eval", type=Path, help="score against the hand marks (marks.csv) of their photographs "
                     "only; nothing is written but <out>_eval.csv")
-    ap.add_argument("--eval-masks", type=Path, default=Path("data/work/mask_sam_v1/train_512"),
-                    help="the masks the marks were made on (the truth where the verdict is good)")
     a = ap.parse_args()
 
     seg = Segmenter(a.model, a.device, a.emb_cache)
-    truth = truth_masks(a.eval, a.eval_masks, a.size) if a.eval else None
+    ranker = pickle.loads(a.ranker.read_bytes()) if a.ranker else None
+    truth = truth_masks(a.eval, a.size) if a.eval else None
     if truth is not None:
         a.splits, a.ids, a.vis = ["train"], sorted(truth), False
     raw = Path("data/raw")
@@ -449,12 +510,14 @@ def main() -> None:
         elif a.sheet:
             ids = ids.sample(a.sheet, random_state=1)
         dst = a.out / f"{split}_{a.size}"
+        raw_dir = a.out / f"{split}_{a.size}_raw"
         vis_dir = a.out.parent / f"{a.out.name}_vis" / split
         if not a.sheet:
             dst.mkdir(parents=True, exist_ok=True)
+            raw_dir.mkdir(exist_ok=True)
             if a.vis:
                 vis_dir.mkdir(parents=True, exist_ok=True)
-        rows, tiles = [], []
+        rows, tiles, cands = [], [], []
         for n, i in enumerate(ids):
             if a.skip_existing and not a.sheet and (dst / f"{i}.png").exists():
                 continue
@@ -468,26 +531,31 @@ def main() -> None:
             rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
             seg.embed(f"{split}_{i}", rgb)
             masks, scores = seg(rgb, None, positives, negatives)            # points only
+            prompts = [PROMPTS[0]] * len(masks)
             boxes = []
             if a.box_prompt:                                                # the bright region's box
-                boxes.append(prompt_box(guess, a.box_grow))
+                boxes.append((PROMPTS[1], prompt_box(guess, a.box_grow)))
             if a.text_grow > 0 and text.any():                              # the box around the text
-                boxes.append(prompt_box(text, a.text_grow))
-            for box in boxes:
+                boxes.append((PROMPTS[2], prompt_box(text, a.text_grow)))
+            for name, box in boxes:
                 mb, sb = seg(rgb, box, positives[:1], negatives)
                 masks, scores = np.concatenate([masks, mb]), np.concatenate([scores, sb])
+                prompts += [name] * len(mb)
             lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
             edges = edges_of(grey)
-            k = choose(masks, scores, text, guess, lab, edges, a)
+            table = candidates(masks, scores, prompts, text, guess, lab, edges, text_map(grey), a)
+            k, p = choose(table, a, ranker)
             m = finish(masks[k], a.hull, a.quad)
             c = checks(m, edges, lab, paper_colour(lab, text if text.any() else guess), text_map(grey), a)
-            confident = trusted(c, a)
+            # with the ranker its probability decides; the checks stay in the table to compare
+            confident = trusted(c, a) if ranker is None else p >= a.min_p
             rows.append({"image_id": i, "share": float(m.mean()), "score": float(scores[k]), "candidate": k,
-                         **c, "confident": confident})
+                         **c, "p": p, "checks_ok": trusted(c, a), "confident": confident})
             if truth is not None:
                 t = truth[i]
-                rows[-1].update(iou=iou(m.astype(bool), t), best=max(iou(finish(c_, a.hull, a.quad).astype(bool), t)
-                                                                     for c_ in masks))
+                table["iou"] = [iou(finish(c_, a.hull, a.quad).astype(bool), t) for c_ in masks]
+                cands.append(table.assign(image_id=i, chosen=table.index == k, checks_ok=trusted(c, a)))
+                rows[-1].update(iou=table.at[k, "iou"], best=table["iou"].max())
                 continue
             if a.sheet:
                 canvas = np.full((a.size, a.size, 3), 255, np.uint8)
@@ -497,6 +565,7 @@ def main() -> None:
             # 255: a confident page; 200: page, but its outline is not page-like (a
             # deep shadow cut a part away), so src/bgaug.py will not edit around it
             cv2.imwrite(str(dst / f"{i}.png"), m * (255 if confident else 200))
+            cv2.imwrite(str(raw_dir / f"{i}.png"), masks[k].astype(np.uint8) * 255)   # as SAM gave it: the paper's shape
             if a.vis:
                 cv2.imwrite(str(vis_dir / f"{i}.jpg"), overlay(view, m, confident), [cv2.IMWRITE_JPEG_QUALITY, 85])
             if n % 500 == 0:
@@ -506,6 +575,7 @@ def main() -> None:
             marks = pd.read_csv(a.eval).set_index("image_id")
             meta["verdict"] = marks.loc[meta["image_id"], "verdict"].to_numpy()
             meta.to_csv(f"{a.out}_eval.csv", index=False)
+            pd.concat(cands).to_csv(f"{a.out}_cands.csv", index=False)       # scripts/sam_ranker.py fits on it
             for v, g in [("all", meta), *meta.groupby("verdict")]:
                 print(f"{v:5s} n {len(g):3d}  IoU mean {g['iou'].mean():.3f}  >= 0.9: {(g['iou'] >= 0.9).mean():.2f}  "
                       f"best candidate {g['best'].mean():.3f} (>= 0.9: {(g['best'] >= 0.9).mean():.2f})  "

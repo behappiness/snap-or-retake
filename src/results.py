@@ -17,13 +17,20 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 VAL = re.compile(r"_fold(\d+)_seed(\d+)_val\.csv$")
 
 
-def load_oof(folder: str | Path, n_folds: int = 4, eval_ok: bool = True) -> pd.DataFrame:
-    """Rows image_id, usability, eval_ok, fold, seed, pred for every complete seed of `folder`."""
+def load_oof(folder: str | Path, n_folds: int | None = None, eval_ok: bool = True) -> pd.DataFrame:
+    """Rows image_id, usability, eval_ok, fold, seed, pred for every complete seed of `folder`.
+
+    A seed is complete with `n_folds` folds: by default the folder's own
+    split (its config.yaml; 4 for folders without one)."""
     folder = Path(folder)
+    if n_folds is None:
+        cfg = folder / "config.yaml"
+        n_folds = int(yaml.safe_load(cfg.read_text())["split"]["n_folds"]) if cfg.exists() else 4
     parts = []
     for f in sorted(folder.glob("*_val.csv")):
         m = VAL.search(f.name)

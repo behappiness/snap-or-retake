@@ -90,7 +90,7 @@ train:
   swa: null                  # T47 {start: 0.75}: average the weights of every epoch from this share of training on
   sam: null                  # T48 {rho: 0.05, adaptive: false}: sharpness-aware minimisation  MEASURED WORSE
   init_from: null            # T50 a model folder: start each fold/seed from its checkpoint (progressive resizing)
-  distill: null              # T53 {teacher: <oof csv or blend yaml; {fold} = the student's fold>, alpha: 0.5}: train targets mixed with a teacher's OOF
+  distill: null              # T53 {teacher: <oof csv or blend yaml; {fold} = the student's fold>, alpha: 0.5}: train targets mixed with a teacher's OOF  LEAKS (T53 leak test): off
   select: last               # last | inner | best
   shuffle_labels: false
   lp_epochs: 0

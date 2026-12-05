@@ -131,7 +131,8 @@ def test_calibrator_none_is_identity():
 
 # Switches measured worse (TRICKS.md, "Explicitly bad"): off in every combination config.
 REJECTED = {("data", "tiles"): None, ("model", "layers"): None, ("model", "head", "kind"): "sigmoid",
-            ("train", "target", "transform"): "none", ("train", "sampling"): None, ("train", "sam"): None}
+            ("train", "target", "transform"): "none", ("train", "sampling"): None, ("train", "sam"): None,
+            ("train", "distill"): None}
 
 
 @pytest.mark.parametrize("f", sorted(Path("configs/combo").glob("*.yaml")), ids=str)

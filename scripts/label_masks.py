@@ -16,7 +16,8 @@ uncertain ones (60), how many confident masks are wrong (60). The rest of
 the training photographs follow, in random order.
 
 read: one row per marked photograph: verdict (good / bad / no page),
-problems, and the page's corners if drawn (fractions of width and height).
+problems, the page's corners if drawn (fractions of width and height), and
+the mask round it was marked on.
 
 refresh: after a new round of masks, every task that has no annotation yet
 gets the new outline and info (and `confident`, to filter on in the Data
@@ -58,7 +59,8 @@ def draw(i: str, masks: Path, confident: bool) -> None:
 
 def info(i: str, d: pd.DataFrame, f: pd.DataFrame) -> str:
     failed = ", ".join(c for c in f.columns if f.at[i, c]) or "none"
-    return (f"{i} | {'confident' if d.at[i, 'confident'] else 'uncertain'} (fails: {failed}) "
+    ranker = f" | ranker p {d.at[i, 'p']:.2f}" if "p" in d and d.at[i, "p"] == d.at[i, "p"] else ""
+    return (f"{i} | {'confident' if d.at[i, 'confident'] else 'uncertain'} (checks fail: {failed}){ranker} "
             f"| page share {d.at[i, 'share']:.2f}")
 
 
@@ -94,8 +96,10 @@ def read() -> None:
         for ann in t.get("annotations", []):
             if ann.get("was_cancelled"):
                 continue
+            # masks: the round whose outline the photograph was marked on (a "good" verdict
+            # makes that mask the truth); tasks from before `refresh` showed the first round
             r = {"image_id": t["data"]["image_id"], "group": t["data"]["group"], "verdict": None, "problems": "",
-                 "corners": None}
+                 "corners": None, "masks": t["data"].get("masks", "mask_sam_v1"), "created": ann["created_at"]}
             for res in ann["result"]:
                 v = res["value"]
                 if res["from_name"] == "verdict":

@@ -18,12 +18,15 @@ becomes its height. Which way up the page lies is not known (no markers), so
 models trained on these pages should see 180-degree turns as augmentation.
 
 --corners sam (T3) takes the four corners from the Segment Anything page
-mask (data/work/mask_sam, scripts/page_mask_sam.py) instead of the Otsu
+mask (--masks, data/work/mask_sam by default; scripts/page_mask_sam.py) instead of the Otsu
 region, with the same quad / rect fallback; an uncertain or missing mask
 falls back to Otsu. --mode crop (T8) does not warp: the axis-aligned
 bounding box of the four corners (plus 2 % margin) is cut out and scaled
 so that its longer side is `height`; the page keeps its perspective and the
-model sees the camera's own pixels. --format npy (T6, lossless; read
+model sees the camera's own pixels. --margin m (warp) maps the corners to
+a rectangle m of each side inside the border instead of onto it, so the
+paper's edges (and a tear or fold there) show, the page m smaller for
+every photograph alike. --format npy (T6, lossless; read
 faster than a large JPEG) instead of jpg.
 
 Writes <out>/<split>_<height>/<image_id>.<format> (grey; jpg quality 95) and
@@ -122,14 +125,17 @@ def plausible(q: np.ndarray) -> bool:
     return 1.05 < aspect < 2.2
 
 
-def warp(grey: np.ndarray, quad: np.ndarray, height: int) -> np.ndarray:
+def warp(grey: np.ndarray, quad: np.ndarray, height: int, margin: float = 0.0) -> np.ndarray:
+    """The quad warped to an A4 portrait `height` high; with `margin`, it fills only the middle
+    (1 - 2 margin) of each side and the photograph around it shows (paper edges, tears, folds)."""
     tl, tr, br, bl = quad
     wtop, wbot = np.linalg.norm(tr - tl), np.linalg.norm(br - bl)
     hl, hr = np.linalg.norm(bl - tl), np.linalg.norm(br - tr)
     if (wtop + wbot) > (hl + hr):                  # the page lies sideways: its longer side becomes the height
         quad = np.roll(quad, -1, axis=0)
     width = round(height / A4)
-    dst = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], np.float32)
+    mx, my = margin * width, margin * height
+    dst = np.array([[mx, my], [width - 1 - mx, my], [width - 1 - mx, height - 1 - my], [mx, height - 1 - my]], np.float32)
     m = cv2.getPerspectiveTransform(quad.astype(np.float32), dst)
     return cv2.warpPerspective(grey, m, (width, height), flags=cv2.INTER_AREA, borderValue=128)
 
@@ -159,6 +165,9 @@ def main() -> None:
     ap.add_argument("--corners", default="otsu", choices=["otsu", "sam"], help="T3: where the corners come from")
     ap.add_argument("--mode", default="warp", choices=["warp", "crop"], help="T8: warp to A4, or crop the bbox")
     ap.add_argument("--format", default="jpg", choices=["jpg", "npy"], help="T6: npy is lossless")
+    ap.add_argument("--masks", type=Path, default=Path("data/work/mask_sam"), help="--corners sam: the mask round")
+    ap.add_argument("--margin", type=float, default=0.0,
+                    help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
     raw = Path("data/raw")
     for split in a.splits:
@@ -171,10 +180,10 @@ def main() -> None:
         def one(i):
             grey = cv2.imread(str(raw / split / f"{i}.jpg"), cv2.IMREAD_GRAYSCALE)
             if a.corners == "sam":
-                quad, method, share = find_page_sam(grey, Path("data/work/mask_sam") / f"{split}_512" / f"{i}.png")
+                quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png")
             else:
                 quad, method, share = find_page(grey)
-            page = warp(grey, quad, a.height) if a.mode == "warp" else crop(grey, quad, a.height)
+            page = warp(grey, quad, a.height, a.margin) if a.mode == "warp" else crop(grey, quad, a.height)
             row = {"image_id": i, "method": method, "share": share,
                    **{f"c{k}": float(v) for k, v in enumerate(quad.ravel())}}
             if not a.sheet:

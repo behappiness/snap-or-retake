@@ -1,6 +1,6 @@
 # The confirmed tricks together vs c6_proxy (5 Dec): T15 two streams (photo + rectified page), the page at
-# 200 dpi from SAM corners (T03 + T06), T55 pseudo-labels from the views11 blend. T53 is out until its
-# leak test is read. The rect view will change when the SAM masks are re-tuned.
+# 200 dpi from SAM corners (T03 + T06), T55 pseudo-labels from the views11 blend. T53 is out: its
+# gain was a leak (TRICKS.md). The rect view will change when the SAM masks are re-tuned.
 base: c6_proxy.yaml
 data: {views: [{}, {work: data/work/rect200, cache_size: 2339, cache_format: npy, page_mask: full}]}
 train: {pseudo: {dir: data/work/pseudo/views11}}
