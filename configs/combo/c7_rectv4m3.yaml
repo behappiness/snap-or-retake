@@ -1,6 +1,0 @@
-# c6_combo with the rect view rebuilt from the v4 corners (T74: ranker on all hand marks, uncertain
-# masks kept) and a 3% margin around the page (T71, T75), at 1448 px: the 200 dpi cache of these
-# corners (13 GB) does not fit on the disk yet. So against c6_combo this changes the corners, the margin
-# and the resolution (T06: 200 dpi was -0.0023 against 1448 on the old corners) together.
-base: c6_combo.yaml
-data: {views: [{}, {work: data/work/rect_v4_m3, cache_size: 1448, page_mask: full}]}
