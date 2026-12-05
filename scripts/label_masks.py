@@ -2,6 +2,7 @@
 
     python scripts/label_masks.py prepare      # images + tasks for Label Studio (data/work/labelstudio)
     python scripts/label_masks.py read         # the export -> data/work/labelstudio/marks.csv
+    python scripts/label_masks.py refresh --masks data/work/mask_sam_v2   # unmarked tasks: the new masks
 
 Test photographs are never shown: hand-marking them would be hand-labelling
 test images (README, section 3). The marks tune scripts/page_mask_sam.py's
@@ -16,11 +17,17 @@ the training photographs follow, in random order.
 
 read: one row per marked photograph: verdict (good / bad / no page),
 problems, and the page's corners if drawn (fractions of width and height).
+
+refresh: after a new round of masks, every task that has no annotation yet
+gets the new outline and info (and `confident`, to filter on in the Data
+Manager); marked tasks keep the image they were marked on. Needs the Label
+Studio API (credentials.txt) and the old images backed up first.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import urllib.request
 from pathlib import Path
 
 import cv2
@@ -35,6 +42,24 @@ def fails(d: pd.DataFrame) -> pd.DataFrame:
     """Which trust checks of page_mask_sam.py (default settings) each mask fails."""
     return pd.DataFrame({"corners": d.corners != 4, "support": d.support < 0.6, "frame": d.frame > 0.25,
                          "aspect": ~d.aspect.between(1.1, 1.9), "paper": d.paper < 0.6, "text": d.text < 0.5})
+
+
+def draw(i: str, masks: Path, confident: bool) -> None:
+    """The training photograph at 1024 px with its mask outlined (red: confident, yellow: uncertain)."""
+    im = cv2.imread(f"data/raw/train/{i}.jpg")
+    s = 1024 / max(im.shape[:2])
+    im = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    m = cv2.imread(str(masks / "train_512" / f"{i}.png"), cv2.IMREAD_GRAYSCALE)
+    m = cv2.resize(m, (im.shape[1], im.shape[0]), interpolation=cv2.INTER_NEAREST)
+    cnts, _ = cv2.findContours((m > 0).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cv2.drawContours(im, cnts, -1, (0, 0, 255) if confident else (0, 220, 255), 2)
+    cv2.imwrite(str(ROOT / "files" / "images" / f"{i}.jpg"), im, [cv2.IMWRITE_JPEG_QUALITY, 90])
+
+
+def info(i: str, d: pd.DataFrame, f: pd.DataFrame) -> str:
+    failed = ", ".join(c for c in f.columns if f.at[i, c]) or "none"
+    return (f"{i} | {'confident' if d.at[i, 'confident'] else 'uncertain'} (fails: {failed}) "
+            f"| page share {d.at[i, 'share']:.2f}")
 
 
 def prepare() -> None:
@@ -55,20 +80,10 @@ def prepare() -> None:
     out.mkdir(parents=True, exist_ok=True)
     tasks = []
     for i, group in first + rest:
-        dst = out / f"{i}.jpg"
-        if not dst.exists():
-            im = cv2.imread(f"data/raw/train/{i}.jpg")
-            s = 1024 / max(im.shape[:2])
-            im = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
-            m = cv2.imread(str(MASKS / "train_512" / f"{i}.png"), cv2.IMREAD_GRAYSCALE)
-            m = cv2.resize(m, (im.shape[1], im.shape[0]), interpolation=cv2.INTER_NEAREST)
-            cnts, _ = cv2.findContours((m > 0).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            cv2.drawContours(im, cnts, -1, (0, 0, 255) if d.at[i, "confident"] else (0, 220, 255), 2)
-            cv2.imwrite(str(dst), im, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        failed = ", ".join(c for c in f.columns if f.at[i, c]) or "none"
+        if not (out / f"{i}.jpg").exists():
+            draw(i, MASKS, bool(d.at[i, "confident"]))
         tasks.append({"data": {"image": f"/data/local-files/?d=images/{i}.jpg", "image_id": i, "group": group,
-                               "info": f"{i} | {'confident' if d.at[i, 'confident'] else 'uncertain'} "
-                                       f"(fails: {failed}) | page share {d.at[i, 'share']:.2f}"}})
+                               "info": info(i, d, f)}})
     (ROOT / "tasks.json").write_text(json.dumps(tasks))
     print(f"{len(tasks)} tasks ({len(first)} in the sample first) -> {ROOT / 'tasks.json'}")
 
@@ -97,7 +112,39 @@ def read() -> None:
         print(pd.crosstab(m["group"], m["verdict"], margins=True).to_string())
 
 
+def api(path: str, body: dict | None = None):
+    token = next(ln.split()[-1] for ln in (ROOT / "credentials.txt").read_text().splitlines() if "token" in ln.lower())
+    req = urllib.request.Request(f"http://127.0.0.1:8080{path}", method="PATCH" if body else "GET",
+                                 data=json.dumps(body).encode() if body else None,
+                                 headers={"Authorization": f"Token {token}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req) as r:
+        return json.load(r)
+
+
+def refresh(masks: Path) -> None:
+    d = pd.read_csv(masks / "train_512.csv").set_index("image_id")
+    f = fails(d)
+    tasks, page = [], 1
+    while True:
+        got = api(f"/api/tasks/?project=1&page={page}&page_size=500")
+        batch = got["tasks"] if isinstance(got, dict) else got
+        tasks += batch
+        if len(batch) < 500:
+            break
+        page += 1
+    todo = [t for t in tasks if not t.get("total_annotations")]
+    for t in todo:
+        i = t["data"]["image_id"]
+        draw(i, masks, bool(d.at[i, "confident"]))
+        api(f"/api/tasks/{t['id']}/", {"data": {**t["data"], "info": info(i, d, f), "confident": bool(d.at[i, "confident"]),
+                                               "masks": masks.name}})
+    print(f"{len(todo)} of {len(tasks)} tasks refreshed from {masks} ({len(tasks) - len(todo)} marked, left as they were); "
+          f"uncertain among them: {int((~d.loc[[t['data']['image_id'] for t in todo], 'confident']).sum())}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("step", choices=["prepare", "read"])
-    {"prepare": prepare, "read": read}[ap.parse_args().step]()
+    ap.add_argument("step", choices=["prepare", "read", "refresh"])
+    ap.add_argument("--masks", type=Path, default=MASKS, help="refresh: the new round's masks")
+    a = ap.parse_args()
+    {"prepare": prepare, "read": read, "refresh": lambda: refresh(a.masks)}[a.step]()
