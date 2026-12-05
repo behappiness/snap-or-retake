@@ -3,6 +3,7 @@
     python scripts/page_mask_sam.py                                  # every photograph, the defaults
     python scripts/page_mask_sam.py --sheet 32 --splits train        # a contact sheet to check settings
     python scripts/page_mask_sam.py --box-grow 0.12 --min-cover 0.6 --no-hull --out data/work/mask_try
+    python -m scripts.page_mask_sam --eval data/work/labelstudio/marks.csv --emb-cache data/work/sam_emb --device cpu
 
 Run once, before training: src/bgaug.py reads the masks; prediction never
 needs them. A generic segmenter (`facebook/sam-vit-huge` by default, Meta,
@@ -26,10 +27,13 @@ equalised (CLAHE, --clahe) so that a dark photograph is segmented like a bright 
 4. choose  among the candidates of all prompts covering at least --min-share
            of the photograph and holding at least --min-cover of the page's
            text (of the bright region, if there is too little text to
-           trust), with predicted quality at least --min-score,
-           the one whose edge looks most like a page's: paper (the colour
-           between the text lines) just inside it, something else just
-           outside. A text block, or the page with the table under it, loses;
+           trust), with predicted quality at least --min-score (if none
+           is, among all): an A4-shaped one first (on a white table colour
+           cannot tell the page from the table), touching the photo's frame
+           least, and the one whose edge looks most like a page's: paper
+           (the colour between the text lines) just inside it, something
+           else just outside. A text block, or the page with the table
+           under it, loses;
 5. finish  fill holes; with --hull (the default) take the convex hull, so a
            hand or a torn notch over the page counts as page; with --quad
            (the default) add the quadrilateral of the hull's four longest
@@ -58,6 +62,7 @@ red (yellow if uncertain) and the background dimmed, to look through by eye.
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import cv2
@@ -162,26 +167,37 @@ def edge_score(mask: np.ndarray, lab: np.ndarray, paper: np.ndarray, width: int)
 
 
 def choose(masks: np.ndarray, scores: np.ndarray, text: np.ndarray, guess: np.ndarray, lab: np.ndarray,
-           edges: np.ndarray, min_cover: float, min_score: float, min_share: float,
-           support_weight: float) -> int:
-    """Among plausible candidates, the one whose edge looks most like a page's: paper inside and
-    something else outside (`edge_score`), along a real image edge (`edge_support`, weighted).
+           edges: np.ndarray, a) -> int:
+    """Among plausible candidates, the one that is A4-shaped (--shape-weight), touches the photo's frame
+    least (--frame-weight), and whose edge looks most like a page's: paper inside and something else
+    outside (`edge_score`), along a real image edge (`edge_support`, --support-weight).
 
-    Plausible: at least `min_share` of the photograph, predicted quality at
-    least `min_score`, and holding at least `min_cover` of the page's text;
-    when the photograph shows too little text to trust (a very dark page),
-    of the bright-region guess instead. With none plausible, the largest
-    candidate holding most of the reference.
+    The shape comes first because colour fails on a white table: the page
+    has paper-like table on both sides of its edge, so the page together with
+    the table wins on colour, and a text block often does as well. Both are
+    rarely four-cornered with A4's sides (5 Dec hand marks: 85% of the true
+    pages were, 31% of the wrong choices). Plausible: at least --min-share of
+    the photograph, predicted quality at least --min-score, and holding at
+    least --min-cover of the page's text; when the photograph shows too
+    little text to trust (a very dark page), of the bright-region guess
+    instead. With none plausible (often "text" found off the page), the same
+    ranking over all candidates.
     """
     ref = text if text.sum() >= 0.002 * text.size else guess
     cover = [(m & ref).sum() / max(ref.sum(), 1) for m in masks]
-    big = [m.mean() >= min_share for m in masks]
-    ok = [k for k in range(len(masks)) if cover[k] >= min_cover and scores[k] >= min_score and big[k]]
-    if not ok:
-        return max(range(len(masks)), key=lambda k: (big[k], cover[k], masks[k].sum()))
+    big = [m.mean() >= a.min_share for m in masks]
+    ok = [k for k in range(len(masks)) if cover[k] >= a.min_cover and scores[k] >= a.min_score and big[k]]
     paper = paper_colour(lab, text if ref is text else guess)
     width = max(3, round(0.015 * max(text.shape)))
-    return max(ok, key=lambda k: edge_score(masks[k], lab, paper, width) + support_weight * edge_support(masks[k], edges))
+
+    def rank(k: int) -> float:
+        r = edge_score(masks[k], lab, paper, width) + a.support_weight * edge_support(masks[k], edges)
+        if a.shape_weight or a.frame_weight:
+            c = checks(finish(masks[k], a.hull, a.quad), edges, lab, paper, text, a)
+            a4 = c["corners"] == 4 and a.shape_aspect[0] <= c["aspect"] <= a.shape_aspect[1]
+            r += a.shape_weight * a4 - a.frame_weight * c["frame"]
+        return r
+    return max(ok or range(len(masks)), key=rank)
 
 
 def equalise(bgr: np.ndarray, clip: float) -> np.ndarray:
@@ -301,10 +317,30 @@ def overlay(small: np.ndarray, m: np.ndarray, confident: bool = True) -> np.ndar
 
 
 class Segmenter:
-    def __init__(self, model: str, device: str):
+    """SAM with the image encoded once per photograph (the costly part), and prompted many times.
+
+    With `cache`, the encodings are kept on disk (fp16), so prompt and choice
+    settings can be tuned again without the encoder, even on the CPU.
+    """
+    def __init__(self, model: str, device: str, cache: Path | None = None):
         self.proc = SamProcessor.from_pretrained(model)
         self.model = SamModel.from_pretrained(model).to(device).eval()
-        self.device = device
+        self.device, self.cache = device, cache
+        self.key, self.emb = None, None
+        if cache:
+            cache.mkdir(parents=True, exist_ok=True)
+
+    @torch.no_grad()
+    def embed(self, key: str, rgb: np.ndarray) -> None:
+        f = self.cache / f"{key}.npy" if self.cache else None
+        if f is not None and f.exists():
+            self.emb = torch.from_numpy(np.load(f)).float().to(self.device)
+        else:
+            pv = self.proc(images=rgb, return_tensors="pt")["pixel_values"].to(self.device)
+            self.emb = self.model.get_image_embeddings(pv)
+            if f is not None:
+                np.save(f, self.emb.half().cpu().numpy())
+        self.key = key
 
     @torch.no_grad()
     def __call__(self, rgb: np.ndarray, box: list[float] | None, positives: list[list[float]],
@@ -315,10 +351,35 @@ class Segmenter:
         kw = {"input_boxes": [[box]]} if box is not None else {}
         inp = self.proc(images=rgb, input_points=[[points]], input_labels=[[labels]], return_tensors="pt",
                         **kw).to(self.device)
-        out = self.model(**inp, multimask_output=True)
+        inp.pop("pixel_values")
+        out = self.model(**inp, image_embeddings=self.emb, multimask_output=True)
         masks = self.proc.image_processor.post_process_masks(
             out.pred_masks.cpu(), inp["original_sizes"].cpu(), inp["reshaped_input_sizes"].cpu())[0][0].numpy()
         return masks, out.iou_scores[0, 0].cpu().numpy()
+
+
+def truth_masks(marks: Path, masks: Path, size: int) -> dict[str, np.ndarray]:
+    """The true page of each hand-checked training photograph (scripts/label_masks.py read), at `size`.
+
+    "good": the mask it was shown (in `masks`, the masks of that round);
+    "bad": the polygon drawn on it (corners as fractions of width and height).
+    """
+    out = {}
+    for r in pd.read_csv(marks).itertuples():
+        img = cv2.imread(f"data/raw/train/{r.image_id}.jpg", cv2.IMREAD_GRAYSCALE)
+        s = size / max(img.shape)
+        h, w = round(img.shape[0] * s), round(img.shape[1] * s)     # as main() resizes
+        if r.verdict == "good":
+            out[r.image_id] = cv2.imread(str(masks / f"{r.image_id}.png"), cv2.IMREAD_GRAYSCALE) > 0
+        elif r.verdict == "bad" and isinstance(r.corners, str):
+            m = np.zeros((h, w), np.uint8)
+            pts = np.array([[x * w, y * h] for x, y in json.loads(r.corners)], np.int32)
+            out[r.image_id] = cv2.fillPoly(m, [pts], 1).astype(bool)
+    return out
+
+
+def iou(a: np.ndarray, b: np.ndarray) -> float:
+    return float((a & b).sum() / max((a | b).sum(), 1))
 
 
 def main() -> None:
@@ -344,6 +405,12 @@ def main() -> None:
                     help="complete the hull to the quadrilateral of its four longest edges (a cut corner back)")
     ap.add_argument("--support-weight", type=float, default=40.0,
                     help="weight of the edge support when choosing among candidates")
+    ap.add_argument("--shape-weight", type=float, default=1000.0,
+                    help="bonus for an A4-shaped candidate (four corners, sides' ratio in --shape-aspect); "
+                    "1000 puts shape first (the first round, data/work/mask_sam_v1, had none)")
+    ap.add_argument("--shape-aspect", type=float, nargs=2, default=(1.2, 1.7), help="A4 in perspective")
+    ap.add_argument("--frame-weight", type=float, default=100.0,
+                    help="penalty per share of the candidate's boundary on the photo's frame (a table top)")
     g = ap.add_argument_group("trust: a mask failing any of these is marked uncertain (value 200)")
     g.add_argument("--corner-eps", type=float, default=0.02, help="outline simplified to this share of its "
                    "perimeter must have four corners")
@@ -361,9 +428,17 @@ def main() -> None:
     ap.add_argument("--sheet", type=int, default=0, help="only a contact sheet of N photographs, nothing written")
     ap.add_argument("--ids", nargs="*", default=None, help="only these image ids (with --sheet: shown first)")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--emb-cache", type=Path, help="keep SAM's image encodings here (tuning without the encoder)")
+    ap.add_argument("--eval", type=Path, help="score against the hand marks (marks.csv) of their photographs "
+                    "only; nothing is written but <out>_eval.csv")
+    ap.add_argument("--eval-masks", type=Path, default=Path("data/work/mask_sam_v1/train_512"),
+                    help="the masks the marks were made on (the truth where the verdict is good)")
     a = ap.parse_args()
 
-    seg = Segmenter(a.model, a.device)
+    seg = Segmenter(a.model, a.device, a.emb_cache)
+    truth = truth_masks(a.eval, a.eval_masks, a.size) if a.eval else None
+    if truth is not None:
+        a.splits, a.ids, a.vis = ["train"], sorted(truth), False
     raw = Path("data/raw")
     for split in a.splits:
         ids = pd.read_csv(raw / ("train.csv" if split == "train" else "sample_submission.csv"))["image_id"]
@@ -391,6 +466,7 @@ def main() -> None:
             grey = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
             guess, text, positives, negatives = guess_page(grey, a.negatives)
             rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
+            seg.embed(f"{split}_{i}", rgb)
             masks, scores = seg(rgb, None, positives, negatives)            # points only
             boxes = []
             if a.box_prompt:                                                # the bright region's box
@@ -402,13 +478,17 @@ def main() -> None:
                 masks, scores = np.concatenate([masks, mb]), np.concatenate([scores, sb])
             lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
             edges = edges_of(grey)
-            k = choose(masks, scores, text, guess, lab, edges, a.min_cover, a.min_score, a.min_share,
-                       a.support_weight)
+            k = choose(masks, scores, text, guess, lab, edges, a)
             m = finish(masks[k], a.hull, a.quad)
             c = checks(m, edges, lab, paper_colour(lab, text if text.any() else guess), text_map(grey), a)
             confident = trusted(c, a)
             rows.append({"image_id": i, "share": float(m.mean()), "score": float(scores[k]), "candidate": k,
                          **c, "confident": confident})
+            if truth is not None:
+                t = truth[i]
+                rows[-1].update(iou=iou(m.astype(bool), t), best=max(iou(finish(c_, a.hull, a.quad).astype(bool), t)
+                                                                     for c_ in masks))
+                continue
             if a.sheet:
                 canvas = np.full((a.size, a.size, 3), 255, np.uint8)
                 canvas[:small.shape[0], :small.shape[1]] = overlay(view, m, confident)
@@ -422,6 +502,16 @@ def main() -> None:
             if n % 500 == 0:
                 print(split, n, flush=True)
         meta = pd.DataFrame(rows)
+        if truth is not None:
+            marks = pd.read_csv(a.eval).set_index("image_id")
+            meta["verdict"] = marks.loc[meta["image_id"], "verdict"].to_numpy()
+            meta.to_csv(f"{a.out}_eval.csv", index=False)
+            for v, g in [("all", meta), *meta.groupby("verdict")]:
+                print(f"{v:5s} n {len(g):3d}  IoU mean {g['iou'].mean():.3f}  >= 0.9: {(g['iou'] >= 0.9).mean():.2f}  "
+                      f"best candidate {g['best'].mean():.3f} (>= 0.9: {(g['best'] >= 0.9).mean():.2f})  "
+                      f"confident {g['confident'].mean():.2f}, of those IoU >= 0.9: "
+                      f"{(g.loc[g['confident'], 'iou'] >= 0.9).mean():.2f}")
+            return
         if a.sheet:
             Path("logs").mkdir(exist_ok=True)
             out = Path("logs") / f"_samsheet_{split}.jpg"
