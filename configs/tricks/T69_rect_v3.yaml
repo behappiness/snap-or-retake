@@ -1,0 +1,4 @@
+# T69 vs T03_rect_sam: the rect view from the ranker-chosen SAM masks (data/work/mask_sam_v3, no hand marks:
+# test photographs only ever get SAM masks), no margin
+base: T03_rect_sam.yaml
+data: {work: data/work/rect_v3_m0}

@@ -1,0 +1,3 @@
+# T72 vs proxy: every page drawn equally often (20 to 43 photographs a page)
+base: ../proxy.yaml
+train: {sampling: {page_power: 1.0}}

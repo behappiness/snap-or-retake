@@ -149,6 +149,10 @@ def main() -> None:
     # last, smaller batch, so that every step's gradient is averaged over the
     # same number of photographs. The generator seeds the shuffling,
     # worker_init the augmentation in each worker process.
+    # T73: same-page pairs at the start of every training batch, and the weight of their loss
+    pair_cfg = tricks.check(dict(t.get("page_pairs") or {}), {"weight", "pairs"}, "train.page_pairs")
+    pairs, pair_w = int(pair_cfg.get("pairs", 4)) if pair_cfg else 0, float(pair_cfg.get("weight", 1.0))
+
     def loader(rows, augment):
         paths = [cache_path(cfg, "train", i) for i in rows["image_id"]]
         targets = targets_of(rows) if aux_cols and augment else rows[TARGET].to_numpy(np.float32)
@@ -179,10 +183,15 @@ def main() -> None:
             w = tricks.sample_weights(rows, t["sampling"], n_pseudo)
             sampler = torch.utils.data.WeightedRandomSampler(torch.as_tensor(w, dtype=torch.double), len(w),
                                                              replacement=True, generator=g)
+        common = dict(num_workers=t["num_workers"], pin_memory=True, worker_init_fn=worker_init,
+                      persistent_workers=t["num_workers"] > 0)
+        if augment and pairs:                       # T73: batches open with same-page pairs
+            w = tricks.sample_weights(rows, t["sampling"], n_pseudo) if t.get("sampling") else np.ones(len(ds))
+            bs = tricks.PageBatches(rows["page_id"].to_numpy(), w, t["batch_size"], pairs, g)
+            return DataLoader(ds, batch_sampler=bs, **common)
         return DataLoader(ds, batch_size=t["batch_size"] if augment else (t.get("val_batch_size") or t["batch_size"]),
-                          shuffle=augment and sampler is None, sampler=sampler, drop_last=augment,
-                          num_workers=t["num_workers"], pin_memory=True, generator=g,
-                          worker_init_fn=worker_init, persistent_workers=t["num_workers"] > 0)
+                          shuffle=augment and sampler is None, sampler=sampler, drop_last=augment, generator=g,
+                          **common)
 
     # Optional auxiliary targets (training only, never model input): the font
     # size of the page, the human rating and defect tags of Practical 2. Each
@@ -249,6 +258,8 @@ def main() -> None:
     accum = int(t.get("accum", 1))
     if sam and accum != 1:
         raise ValueError("train.sam needs accum: 1")
+    if mixup and pairs:
+        raise ValueError("train.mixup cannot be combined with train.page_pairs (it moves the pairs' labels)")
     if mixup and aux_cols:
         raise ValueError("train.mixup cannot be combined with auxiliary targets")
     loss_kind = t.get("loss", "mse")
@@ -357,6 +368,8 @@ def main() -> None:
         loss = crit(logit, y)
         if extra.active:
             loss = loss + extra(decode(model, logit), y)
+        if pairs:
+            loss = loss + pair_w * tricks.page_pair_loss(decode(model, logit), y, pairs)
         if aux_cols:
             m = torch.isfinite(ya)
             err = torch.where(m, aux_out.float() - torch.nan_to_num(ya), torch.zeros_like(ya)) ** 2

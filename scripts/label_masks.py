@@ -3,6 +3,7 @@
     python scripts/label_masks.py prepare      # images + tasks for Label Studio (data/work/labelstudio)
     python scripts/label_masks.py read         # the export -> data/work/labelstudio/marks.csv
     python scripts/label_masks.py refresh --masks data/work/mask_sam_v2   # unmarked tasks: the new masks
+    python -m scripts.label_masks apply --masks data/work/mask_sam_v3 --out data/work/mask_final
 
 Test photographs are never shown: hand-marking them would be hand-labelling
 test images (README, section 3). The marks tune scripts/page_mask_sam.py's
@@ -23,11 +24,18 @@ refresh: after a new round of masks, every task that has no annotation yet
 gets the new outline and info (and `confident`, to filter on in the Data
 Manager); marked tasks keep the image they were marked on. Needs the Label
 Studio API (credentials.txt) and the old images backed up first.
+
+apply: a full mask folder (the layout of scripts/page_mask_sam.py) for the
+caches: every marked training photograph gets its true page (the mask
+marked good, or the polygon drawn on a bad one), confident; every other
+photograph keeps the SAM round's mask. Test photographs are copied as they
+are: their masks are SAM's alone.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import urllib.request
 from pathlib import Path
 
@@ -116,6 +124,32 @@ def read() -> None:
         print(pd.crosstab(m["group"], m["verdict"], margins=True).to_string())
 
 
+def apply(masks: Path, out: Path) -> None:
+    from scripts.page_mask_sam import truth_masks
+    if out.exists():
+        raise SystemExit(f"{out} exists: write a new folder, never over a mask round")
+    for f in ("test_512", "test_512_raw"):
+        shutil.copytree(masks / f, out / f)
+    shutil.copy(masks / "test_512.csv", out / "test_512.csv")
+    shutil.copytree(masks / "train_512_raw", out / "train_512_raw")
+    d = pd.read_csv(masks / "train_512.csv").set_index("image_id")
+    truth = truth_masks(ROOT / "marks.csv", 512)
+    marks = pd.read_csv(ROOT / "marks.csv").set_index("image_id")
+    (out / "train_512").mkdir()
+    for i in d.index:
+        m = cv2.imread(str(masks / "train_512" / f"{i}.png"), cv2.IMREAD_GRAYSCALE)
+        if i in truth:
+            if truth[i].shape != m.shape:
+                raise SystemExit(f"{i}: true page {truth[i].shape} vs mask {m.shape}")
+            m = truth[i].astype(np.uint8) * 255
+        cv2.imwrite(str(out / "train_512" / f"{i}.png"), m)
+    d["hand"] = marks["verdict"].reindex(d.index).where(d.index.isin(list(truth)))
+    d.loc[d["hand"].notna(), "confident"] = True
+    d.to_csv(out / "train_512.csv")
+    print(f"{out}: {len(truth)} of {len(d)} training masks from the hand marks "
+          f"({d['hand'].value_counts().to_dict()}), the rest and every test mask from {masks}")
+
+
 def api(path: str, body: dict | None = None):
     token = next(ln.split()[-1] for ln in (ROOT / "credentials.txt").read_text().splitlines() if "token" in ln.lower())
     req = urllib.request.Request(f"http://127.0.0.1:8080{path}", method="PATCH" if body else "GET",
@@ -148,7 +182,9 @@ def refresh(masks: Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("step", choices=["prepare", "read", "refresh"])
-    ap.add_argument("--masks", type=Path, default=MASKS, help="refresh: the new round's masks")
+    ap.add_argument("step", choices=["prepare", "read", "refresh", "apply"])
+    ap.add_argument("--masks", type=Path, default=MASKS, help="refresh, apply: the SAM round's masks")
+    ap.add_argument("--out", type=Path, help="apply: the new mask folder")
     a = ap.parse_args()
-    {"prepare": prepare, "read": read, "refresh": lambda: refresh(a.masks)}[a.step]()
+    {"prepare": prepare, "read": read, "refresh": lambda: refresh(a.masks),
+     "apply": lambda: apply(a.masks, a.out)}[a.step]()

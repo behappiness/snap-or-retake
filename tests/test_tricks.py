@@ -130,9 +130,11 @@ def test_calibrator_none_is_identity():
 
 
 # Switches measured worse (TRICKS.md, "Explicitly bad"): off in every combination config.
+# A missing key or section counts as its off value.
 REJECTED = {("data", "tiles"): None, ("model", "layers"): None, ("model", "head", "kind"): "sigmoid",
-            ("train", "target", "transform"): "none", ("train", "sampling"): None, ("train", "sam"): None,
-            ("train", "distill"): None}
+            ("train", "target", "transform"): "none", ("train", "sampling", "eval_ok0"): 1.0,
+            ("train", "sampling", "label_power"): 0.0, ("train", "sampling", "adv_power"): 0.0,
+            ("train", "sam"): None, ("train", "distill"): None}
 
 
 @pytest.mark.parametrize("f", sorted(Path("configs/combo").glob("*.yaml")), ids=str)
@@ -141,7 +143,7 @@ def test_combination_has_no_rejected_trick(f):
     for path, off in REJECTED.items():
         v = cfg
         for k in path:
-            v = v[k]
+            v = v.get(k, off) if isinstance(v, dict) else off
         assert v == off, f"{f}: {'.'.join(path)} = {v}"
     assert "scale" not in cfg["predict"]["tta"]
 
@@ -159,3 +161,30 @@ def test_teacher_fold_is_the_one_that_never_saw_the_validation_fold():
         assert set(four[df["fold"] == k]) == {t}
     df["fold"] = four
     assert [teacher_fold(df, k, "group_strict", 4) for k in range(4)] == [0, 1, 2, 3]
+
+
+def test_page_power_one_draws_every_page_equally():
+    import pandas as pd
+
+    from src.tricks import sample_weights
+    rows = pd.DataFrame({"image_id": [f"p{i}" for i in range(60)], "page_id": np.repeat([1, 2, 3], [10, 20, 30]),
+                         "eval_ok": 1, "usability": 0.5})
+    w = sample_weights(rows, {"page_power": 1.0}, n_pseudo=5)
+    per_page = pd.Series(w[:60]).groupby(rows["page_id"]).sum()
+    assert np.allclose(per_page, per_page.iloc[0]) and np.allclose(w[60:], 1.0)
+
+
+def test_page_batches_open_with_same_page_pairs():
+    from src.tricks import PageBatches, page_pair_loss
+    pages = np.repeat(np.arange(10), 5)
+    weights = np.ones(len(pages) + 20)                 # 20 pseudo-labelled rows after the labelled ones
+    s = PageBatches(pages, weights, batch_size=8, pairs=3, generator=torch.Generator().manual_seed(0))
+    batches = list(s)
+    assert len(batches) == len(s) == 70 // 8
+    for b in batches:
+        assert len(b) == 8 and all(pages[b[2 * k]] == pages[b[2 * k + 1]] and b[2 * k] != b[2 * k + 1] for k in range(3))
+    again = list(PageBatches(pages, weights, 8, 3, torch.Generator().manual_seed(0)))
+    assert again == batches
+    y = torch.tensor([0.9, 0.5, 0.3, 0.3, 0.7, 0.2, 0.0, 0.0])
+    assert float(page_pair_loss(y + 0.1, y, 3)) == pytest.approx(0.0, abs=1e-7)   # a shift costs nothing
+    assert float(page_pair_loss(torch.full_like(y, 0.5), y, 3)) > 0

@@ -3,6 +3,8 @@
   T25 Mixup          train.mixup      C-Mixup: images and labels mixed with partners of similar label
   T30 ExtraLosses    train.extra_losses  pairwise ranking and correlation (PLCC) losses on the batch
   T33/T34 sample_weights  train.sampling  eval_ok=0 rows, rare labels, test-like photographs drawn more or less
+  T72                train.sampling.page_power  every page drawn equally often, however many photographs it has
+  T73 PageBatches    train.page_pairs  pairs of photographs of one page in each batch, their label difference learned
   T47 SWA            train.swa        the average of the weights at the end of the last epochs
   T48 SAM            train.sam        sharpness-aware minimisation (Foret et al. 2021; ASAM with adaptive)
   T50 init_from      train.init_from  start from an earlier experiment's checkpoint of the same fold
@@ -20,7 +22,7 @@ import torch.nn as nn
 from src.data import TARGET
 
 
-def _check(d: dict, known: set, where: str) -> dict:
+def check(d: dict, known: set, where: str) -> dict:
     unknown = set(d) - known
     if unknown:
         raise ValueError(f"{where}: unknown keys {sorted(unknown)}; known: {sorted(known)}")
@@ -49,7 +51,7 @@ class Mixup:
     """
 
     def __init__(self, c: dict):
-        c = _check(dict(c), {"p", "alpha", "sigma"}, "train.mixup")
+        c = check(dict(c), {"p", "alpha", "sigma"}, "train.mixup")
         self.p, self.alpha, self.sigma = float(c.get("p", 0.5)), float(c.get("alpha", 0.4)), float(c.get("sigma", 0.1))
 
     def __call__(self, x, y: torch.Tensor):
@@ -73,7 +75,7 @@ class ExtraLosses:
     """
 
     def __init__(self, c: dict):
-        c = _check(dict(c), {"pair_rank", "margin", "plcc"}, "train.extra_losses")
+        c = check(dict(c), {"pair_rank", "margin", "plcc"}, "train.extra_losses")
         self.rank, self.margin, self.plcc = (float(c.get("pair_rank", 0.0)), float(c.get("margin", 0.05)),
                                              float(c.get("plcc", 0.0)))
         self.active = self.rank > 0 or self.plcc > 0
@@ -100,9 +102,13 @@ def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray
     label_power  w ~ density(label)^-power: rare (mostly low) usabilities drawn more
     adv_power    w ~ (p / (1 - p))^power with p the adversarial-validation probability
                  of looking like a test photograph (scripts/adv_val.py, adv_file)
+    page_power   T72: w ~ (photographs of its page)^-power; 1 draws every page equally
+                 often. A page has 20 to 43 photographs, often from one session, so
+                 by default the big pages' content and rooms weigh twice as much
     pseudo       factor for the pseudo-labelled test photographs (after the labelled ones)
     """
-    c = _check(dict(c), {"eval_ok0", "label_power", "adv_power", "adv_file", "pseudo"}, "train.sampling")
+    c = check(dict(c), {"eval_ok0", "label_power", "adv_power", "adv_file", "page_power", "pseudo"},
+               "train.sampling")
     w = np.ones(len(rows))
     w[rows["eval_ok"].to_numpy() == 0] *= float(c.get("eval_ok0", 1.0))
     lp = float(c.get("label_power", 0.0))
@@ -116,8 +122,51 @@ def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray
         adv = pd.read_csv(c.get("adv_file", "data/work/adv.csv")).set_index("image_id")["p_test"]
         p = adv.reindex(rows["image_id"]).fillna(adv.median()).clip(1e-3, 1 - 1e-3).to_numpy()
         w *= (p / (1 - p)) ** ap
+    pp = float(c.get("page_power", 0.0))
+    if pp:
+        n = rows.groupby("page_id")["image_id"].transform("size").to_numpy()
+        w *= n.astype(float) ** -pp
     w = w / max(w[w > 0].mean(), 1e-12) if (w > 0).any() else w
     return np.concatenate([w, np.full(n_pseudo, float(c.get("pseudo", 1.0)))])
+
+
+class PageBatches(torch.utils.data.Sampler):
+    """T73: training batches that open with `pairs` pairs of photographs of one page.
+
+    Two photographs of one page show the same text, so the difference of
+    their labels comes from the photographs alone (blur, light, angle, the
+    paper's state). `page_pair_loss` asks the network to predict that
+    difference, which content and room cannot explain. Positions 2k and 2k+1
+    hold a pair, of a page drawn uniformly; the rest of the batch is drawn by
+    `weights` (with replacement, as WeightedRandomSampler), pseudo-labelled
+    test photographs among them. Each epoch has as many batches as a plain one.
+    """
+
+    def __init__(self, pages: np.ndarray, weights: np.ndarray, batch_size: int, pairs: int,
+                 generator: torch.Generator):
+        if not 0 < 2 * pairs <= batch_size:
+            raise ValueError(f"train.page_pairs.pairs {pairs}: needs 0 < 2 x pairs <= batch_size {batch_size}")
+        self.by_page = [np.flatnonzero(pages == p) for p in np.unique(pages)]
+        self.p = np.asarray(weights, float) / np.sum(weights)
+        self.bs, self.pairs, self.g = batch_size, pairs, generator
+
+    def __len__(self) -> int:
+        return len(self.p) // self.bs
+
+    def __iter__(self):
+        rng = np.random.default_rng(int(torch.randint(2 ** 31, (1,), generator=self.g)))
+        for _ in range(len(self)):
+            pages = rng.choice(len(self.by_page), self.pairs, replace=len(self.by_page) < self.pairs)
+            idx = [i for k in pages for i in rng.choice(self.by_page[k], 2, replace=False)]
+            idx += list(rng.choice(len(self.p), self.bs - len(idx), p=self.p))
+            yield [int(i) for i in idx]
+
+
+def page_pair_loss(p: torch.Tensor, y: torch.Tensor, pairs: int) -> torch.Tensor:
+    """T73: squared error of the predicted label difference within each pair (positions 2k, 2k+1)."""
+    d = p[:2 * pairs].view(pairs, 2)
+    t = y[:2 * pairs].view(pairs, 2)
+    return (((d[:, 0] - d[:, 1]) - (t[:, 0] - t[:, 1])) ** 2).mean()
 
 
 class SWA:
@@ -128,7 +177,7 @@ class SWA:
     """
 
     def __init__(self, c: dict, epochs: int):
-        c = _check(dict(c), {"start"}, "train.swa")
+        c = check(dict(c), {"start"}, "train.swa")
         self.first = max(1, int(np.ceil(float(c.get("start", 0.75)) * epochs)))
         self.avg, self.n = None, 0
 
@@ -169,7 +218,7 @@ class SAM:
     optimiser steps with that gradient. adaptive: ASAM (Kwon et al. 2021), the step scaled by |w|."""
 
     def __init__(self, c: dict):
-        c = _check(dict(c), {"rho", "adaptive"}, "train.sam")
+        c = check(dict(c), {"rho", "adaptive"}, "train.sam")
         self.rho, self.adaptive = float(c.get("rho", 0.05)), bool(c.get("adaptive", False))
         self.eps: dict = {}
 
@@ -256,7 +305,7 @@ def distill_targets(tr: pd.DataFrame, c: dict, fold: str) -> pd.DataFrame:
     per student fold: scripts/nested_teacher.py writes teachers that never saw
     that fold, and the same-strength leaky ones, to measure the leak.
     """
-    c = _check(dict(c), {"teacher", "alpha"}, "train.distill")
+    c = check(dict(c), {"teacher", "alpha"}, "train.distill")
     spec = c["teacher"]
     if "{fold}" in spec:
         if fold == "all":

@@ -1,0 +1,3 @@
+# T71 vs T69_rect_v3: 5% of each side left around the rectified page, so its edges show
+base: T69_rect_v3.yaml
+data: {work: data/work/rect_v3_m5}
