@@ -1,0 +1,3 @@
+# R00 with shifts up to 32 px
+base: R00_rect.yaml
+train: {max_shift: 32}

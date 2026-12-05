@@ -1,0 +1,3 @@
+# R00 without mirror and shift (the turns kept)
+base: R00_rect.yaml
+train: {augment: none, max_shift: 0}

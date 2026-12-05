@@ -1,0 +1,3 @@
+# R00 without the upside-down turns
+base: R00_rect.yaml
+train: {rotate: none}

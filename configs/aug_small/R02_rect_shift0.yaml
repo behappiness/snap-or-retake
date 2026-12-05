@@ -1,0 +1,3 @@
+# R00 without the shift
+base: R00_rect.yaml
+train: {max_shift: 0}

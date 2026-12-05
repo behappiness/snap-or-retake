@@ -1,0 +1,4 @@
+# Rect view (v4 corners, 3% margin, 1448 px) on SmallCNN: mirror, shift 16, upside down half the time (as T03); the reference of the R series
+base: ../proxy_small.yaml
+data: {work: data/work/rect_v4_m3, cache_size: 1448, page_mask: full}
+train: {rotate: "180"}

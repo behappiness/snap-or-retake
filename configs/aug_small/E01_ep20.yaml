@@ -1,0 +1,3 @@
+# proxy_small for 20 epochs instead of 12: the control of E02
+base: ../proxy_small.yaml
+train: {epochs: 20}

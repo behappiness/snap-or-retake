@@ -1,0 +1,3 @@
+# A06 (page-aware augmentation) for 20 epochs: harder augmentation may need longer training (EXPERIMENTS row 43 used 16)
+base: A06_bgaug.yaml
+train: {epochs: 20}
