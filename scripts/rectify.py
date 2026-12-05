@@ -68,14 +68,17 @@ def find_page(grey: np.ndarray) -> tuple[np.ndarray, str, float]:
     return corners_of(mask, 1 / s, (h, w))
 
 
-def find_page_sam(grey: np.ndarray, mask_path: Path) -> tuple[np.ndarray, str, float]:
-    """T3: the corners of the SAM page mask; Otsu when the mask is missing, uncertain (200) or empty."""
+def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False) -> tuple[np.ndarray, str, float]:
+    """T3: the corners of the SAM page mask; Otsu when the mask is missing, empty, or uncertain (200)
+    unless `uncertain`: on the 1841 hand-marked photographs the ranker's choice beats Otsu at every
+    confidence (p < 0.9: 65% right against 8%; Otsu often falls back to the whole frame)."""
     m = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE) if mask_path.exists() else None
-    if m is None or (m == 200).any() or (m == 255).mean() < 0.05:
+    page = (m == 255) | ((m == 200) & uncertain) if m is not None else None
+    if m is None or ((m == 200).any() and not uncertain) or page.mean() < 0.05:
         q, method, share = find_page(grey)
         return q, f"otsu_{method}", share
     h, w = grey.shape
-    q, method, share = corners_of(((m == 255) * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w))
+    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w))
     return q, f"sam_{method}", share
 
 
@@ -166,6 +169,8 @@ def main() -> None:
     ap.add_argument("--mode", default="warp", choices=["warp", "crop"], help="T8: warp to A4, or crop the bbox")
     ap.add_argument("--format", default="jpg", choices=["jpg", "npy"], help="T6: npy is lossless")
     ap.add_argument("--masks", type=Path, default=Path("data/work/mask_sam"), help="--corners sam: the mask round")
+    ap.add_argument("--use-uncertain", action="store_true",
+                    help="--corners sam: use uncertain masks too, instead of falling back to Otsu")
     ap.add_argument("--margin", type=float, default=0.0,
                     help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
@@ -180,7 +185,7 @@ def main() -> None:
         def one(i):
             grey = cv2.imread(str(raw / split / f"{i}.jpg"), cv2.IMREAD_GRAYSCALE)
             if a.corners == "sam":
-                quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png")
+                quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png", a.use_uncertain)
             else:
                 quad, method, share = find_page(grey)
             page = warp(grey, quad, a.height, a.margin) if a.mode == "warp" else crop(grey, quad, a.height)

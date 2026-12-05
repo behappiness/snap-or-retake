@@ -13,12 +13,16 @@ ones included (a candidate against the photograph's others).
 
 Photographs of one page look alike (same layout, often the same room), so
 the report is cross-validated by page (GroupKFold over page_id): every
-number is on pages the ranker did not learn from. It prints the share of
+number is on pages the ranker did not learn from; and again by
+photographer, the nearest the training set comes to the test set's new
+phones and rooms (5 Dec, 1841 marks: 95.7% right by page, 95.4% by
+photographer; a logistic regression 86%). It prints the share of
 photographs whose chosen candidate is right, by kind of mark, and how right
 the confident ones are at a few probability thresholds (page_mask_sam.py
 --min-p), overall and on the photographs the rule-based checks call
-uncertain (most of the photographs still unmarked). The saved ranker is
-then fitted on every mark. Training photographs only: test photographs are
+uncertain. The page-grouped choices are written to <out>.cv.csv (image_id,
+p, iou), to compare with other page finders. The saved ranker is then
+fitted on every mark. Training photographs only: test photographs are
 never marked.
 """
 from __future__ import annotations
@@ -60,15 +64,17 @@ def main() -> None:
 
     c = pd.read_csv(a.cands)
     marks = pd.read_csv(a.marks).set_index("image_id")
-    page = pd.read_csv("data/raw/train.csv").set_index("image_id")["page_id"]
+    table = pd.read_csv("data/raw/train.csv").set_index("image_id")
     c["kind"] = marks.loc[c["image_id"], "verdict"].to_numpy() + "_" + marks.loc[c["image_id"], "masks"].to_numpy()
-    X, y, groups = c[RANKER_FEATURES].astype(float), (c["iou"] >= 0.9).astype(int), page.loc[c["image_id"]].to_numpy()
-    c["p"] = np.nan
-    for tr, va in GroupKFold(a.folds).split(X, y, groups):
-        c.loc[c.index[va], "p"] = model().fit(X.iloc[tr], y.iloc[tr]).predict_proba(X.iloc[va])[:, 1]
-    pick = c.loc[c.groupby("image_id")["p"].idxmax()]
-    report(pick, f"ranker, {a.folds}-fold by page")
+    X, y = c[RANKER_FEATURES].astype(float), (c["iou"] >= 0.9).astype(int)
+    for by in ("photographer", "page_id"):                          # page_id last: its choices are kept
+        c["p"] = np.nan
+        for tr, va in GroupKFold(a.folds).split(X, y, table.loc[c["image_id"], by].to_numpy()):
+            c.loc[c.index[va], "p"] = model().fit(X.iloc[tr], y.iloc[tr]).predict_proba(X.iloc[va])[:, 1]
+        pick = c.loc[c.groupby("image_id")["p"].idxmax()]
+        report(pick, f"ranker, {a.folds}-fold by {by}")
     report(pick[~pick["checks_ok"]], "of those, uncertain by the checks")
+    pick[["image_id", "p", "iou"]].to_csv(a.out.with_suffix(".cv.csv"), index=False)
     rule = c[c["chosen"]]
     print(f"the --eval run's own choice: right {(rule['iou'] >= 0.9).mean():.3f}; by mark: "
           + ", ".join(f"{k} {v.mean():.3f}" for k, v in (rule["iou"] >= 0.9).groupby(rule["kind"])))
