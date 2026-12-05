@@ -1,0 +1,3 @@
+# T75 vs T74_rect_v4: the v4 corners with 3% of each side left around the page (T71: 3% helped on v3)
+base: T74_rect_v4.yaml
+data: {work: data/work/rect_v4_m3}

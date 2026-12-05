@@ -1,0 +1,3 @@
+# A06 on the first-round SAM masks (data/work/mask_sam), as row 43 had: do the hand marks matter?
+base: ../proxy_small.yaml
+train: {bgaug: {background: {p: 0.7}, place: {rotate_p: 0.5, move_p: 0.2}, brightness: {p: 1.0, factor: [0.9, 1.1]}}}

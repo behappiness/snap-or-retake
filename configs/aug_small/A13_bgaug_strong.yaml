@@ -1,0 +1,4 @@
+# A06 stronger: background always edited, the page turned 80% of the time and moved 50%
+base: ../proxy_small.yaml
+data: {mask_dir: mask_final}
+train: {bgaug: {background: {p: 1.0}, place: {rotate_p: 0.8, move_p: 0.5}, brightness: {p: 1.0, factor: [0.9, 1.1]}}}

@@ -276,18 +276,19 @@ def perspective(x: np.ndarray, page: np.ndarray, rng: Rng, c: PerspectiveConfig)
 
 # ------------------------------------------------------------------ the pipeline
 
-def mask_path(image_path: Path) -> Path:
-    """data/work/<cache>/<split>_<size>/<id>.jpg -> data/work/mask_sam/<split>_512/<id>.png"""
+def mask_path(image_path: Path, folder: str = "mask_sam") -> Path:
+    """data/work/<cache>/<split>_<size>/<id>.jpg -> data/work/<folder>/<split>_512/<id>.png"""
     image_path = Path(image_path)
     split = image_path.parent.name.split("_")[0]
-    return image_path.parent.parent.parent / "mask_sam" / f"{split}_512" / f"{image_path.stem}.png"
+    return image_path.parent.parent.parent / folder / f"{split}_512" / f"{image_path.stem}.png"
 
 
-def load_page(image_path: Path, shape: tuple[int, int], use_uncertain: bool = False) -> np.ndarray | None:
+def load_page(image_path: Path, shape: tuple[int, int], use_uncertain: bool = False,
+              folder: str = "mask_sam") -> np.ndarray | None:
     """The page mask at `shape` (bool), or None if there is none, it is implausibly small, or the
     masking marked it uncertain (value 200: its outline is not page-like, scripts/page_mask_sam.py)
     and `use_uncertain` is off."""
-    p = mask_path(image_path)
+    p = mask_path(image_path, folder)
     m = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
     if m is None or (m.max() < 255 and not use_uncertain):
         return None

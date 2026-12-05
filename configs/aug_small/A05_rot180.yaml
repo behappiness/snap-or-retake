@@ -1,0 +1,3 @@
+# Mirror, shift 16, upside down half the time
+base: ../proxy_small.yaml
+train: {rotate: "180"}

@@ -1,0 +1,4 @@
+# Page-aware augmentation as in c_bgaug (EXPERIMENTS row 43), hand-marked masks (data/work/mask_final)
+base: ../proxy_small.yaml
+data: {mask_dir: mask_final}
+train: {bgaug: {background: {p: 0.7}, place: {rotate_p: 0.5, move_p: 0.2}, brightness: {p: 1.0, factor: [0.9, 1.1]}}}

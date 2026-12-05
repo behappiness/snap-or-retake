@@ -27,6 +27,7 @@ data:
   input: plain               # plain | sharpness (3-channel sharpness page, row 16)
   page_mask: sam             # T22 where the page is, for bgaug / mask channel / background fill: sam | full (the whole image is page: rectified caches) | none
   use_uncertain_masks: false # masks the SAM pipeline marked uncertain (200) count as page masks
+  mask_dir: mask_sam         # page_mask sam: the mask folder in data/work (mask_final: the hand marks on train, SAM v4 on test)
   extra_channels: []         # T12 extra input channels after the grey one: textmap, mask
   mask_background: null      # T16 {fill: 128, margin: 0.002}: everything outside the (grown) page mask set to one grey
   side_features: null        # T14 {files: [csv, ...], columns: [...] or null (all numeric), slog: true}: per-photo numbers into the head

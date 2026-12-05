@@ -1,0 +1,4 @@
+# A06 with the background edit only: no turn, no move
+base: ../proxy_small.yaml
+data: {mask_dir: mask_final}
+train: {bgaug: {background: {p: 0.7}, place: {rotate_p: 0.0, move_p: 0.0}, brightness: {p: 1.0, factor: [0.9, 1.1]}}}

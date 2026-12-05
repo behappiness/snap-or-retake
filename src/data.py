@@ -261,6 +261,7 @@ class Photos(Dataset):
                  max_shift: int = 16, channels: int = 1, mode: str = "plain", jitter: dict | None = None,
                  kind: str = "safe", rotate: str = "none", damage: dict | None = None,
                  bgaug: dict | None = None, page_mask: str = "sam", use_uncertain: bool = False,
+                 mask_dir: str = "mask_sam",
                  extra_channels=(), mask_background: dict | None = None, side: SideFeatures | None = None):
         self.paths = list(paths)
         # Page-aware augmentation (src/bgaug.py): the background, the angle and
@@ -285,7 +286,7 @@ class Photos(Dataset):
         self.channels, self.mode = channels, mode
         self.targets = None if targets is None else np.asarray(targets, np.float32)
         self.size, self.augment, self.max_shift = size, augment, max_shift
-        self.page_mask, self.use_uncertain = page_mask, use_uncertain
+        self.page_mask, self.use_uncertain, self.mask_dir = page_mask, use_uncertain, mask_dir
         self.extra = list(extra_channels or [])
         unknown = set(self.extra) - {"textmap", "mask"}
         if unknown:
@@ -311,7 +312,7 @@ class Photos(Dataset):
         if self.page_mask == "none":
             return None
         from src.bgaug import load_page
-        return load_page(path, shape[:2], self.use_uncertain)
+        return load_page(path, shape[:2], self.use_uncertain, self.mask_dir)
 
     def _full(self, path: Path) -> np.ndarray:
         """The photograph at cache resolution, with whatever needs the page mask applied, letterboxed."""
@@ -564,6 +565,6 @@ def _photos(cfg: dict, paths, targets, augment: bool, side) -> Photos:
                   mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"),
                   rotate=str(t.get("rotate", "none")), damage=t.get("damage"),
                   bgaug=t.get("bgaug"), page_mask=d.get("page_mask", "sam"),
-                  use_uncertain=d.get("use_uncertain_masks", False),
+                  use_uncertain=d.get("use_uncertain_masks", False), mask_dir=d.get("mask_dir", "mask_sam"),
                   extra_channels=d.get("extra_channels") or (), mask_background=d.get("mask_background"),
                   side=side)

@@ -1,0 +1,3 @@
+# Mirror only, no shift
+base: ../proxy_small.yaml
+train: {max_shift: 0}

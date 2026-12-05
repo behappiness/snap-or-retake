@@ -1,0 +1,4 @@
+# A06 without the brightness jitter (the README calls it a label risk)
+base: ../proxy_small.yaml
+data: {mask_dir: mask_final}
+train: {bgaug: {background: {p: 0.7}, place: {rotate_p: 0.5, move_p: 0.2}, brightness: {p: 0.0}}}
