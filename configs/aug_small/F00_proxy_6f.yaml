@@ -1,0 +1,4 @@
+# The SmallCNN proxy on the 6-fold split with fresh seeds: the reference for confirming the sweep winners
+base: ../proxy_small.yaml
+seeds: [7, 8, 9]
+split: {n_folds: 6}

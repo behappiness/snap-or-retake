@@ -1,0 +1,4 @@
+# A10 (the page turned and moved, the background as photographed) confirmed on the 6-fold split with fresh seeds vs F00
+base: A10_bgaug_placeonly.yaml
+seeds: [7, 8, 9]
+split: {n_folds: 6}
