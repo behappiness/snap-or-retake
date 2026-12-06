@@ -207,3 +207,13 @@ def test_swa_lr_floors_the_cosine_after_warmup():
     assert lr_at(0, total, warm, floor) == lr_at(0, total, warm) < floor       # the warm-up is untouched
     assert lr_at(999, total, warm, floor) == floor > lr_at(999, total, warm)   # the end is held at the floor
     assert lr_at(500, total, warm, floor) == lr_at(500, total, warm) > floor   # mid-training follows the cosine
+
+
+def test_test_spread_weights_follow_the_label_distance_from_the_mean():
+    """sampling.test_spread: extremes are drawn more often; the labelled rows keep mean 1; pseudo rows keep their factor."""
+    import pandas as pd
+
+    from src.tricks import sample_weights
+    rows = pd.DataFrame({"usability": [0.05, 0.75, 1.0], "eval_ok": [1, 1, 1], "image_id": ["a", "b", "c"], "page_id": [1, 1, 2]})
+    w = sample_weights(rows, {"test_spread": True}, n_pseudo=2)
+    assert w[0] > w[2] > w[1] and abs(w[:3].mean() - 1) < 1e-9 and (w[3:] == 1).all()

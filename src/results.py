@@ -53,6 +53,35 @@ def load_oof(folder: str | Path, n_folds: int | None = None, eval_ok: bool = Tru
     return df[df["eval_ok"] == 1] if eval_ok else df
 
 
+TRAIN_MEAN, SPREAD = 0.748, 6.03
+
+
+def test_weights(y) -> np.ndarray:
+    """Weights that make the out-of-fold rows look like the test labels' spread (6 Dec).
+
+    1 + 6.03 (y - 0.748)^2 makes the training mean score 0.280 RMSE on the
+    weighted rows, as it does on the public board (0.275 private; 0.230 in
+    CV; README): the test labels are more spread out. A model choice made on
+    this score weighs the extremes the way the test does.
+    """
+    return 1 + SPREAD * (np.asarray(y, float) - TRAIN_MEAN) ** 2
+
+
+def calibrated(P: pd.DataFrame, y: pd.Series, fold: pd.Series) -> pd.DataFrame:
+    """Each seed's predictions through a linear map fitted on the other folds' rows (T61, nested).
+
+    Separates how well a model orders the photographs from how much it shrinks
+    its predictions to the mean, which a final linear calibration removes."""
+    out = P.copy()
+    f = fold.loc[P.index].to_numpy()
+    for s in P.columns:
+        p = P[s].to_numpy()
+        for k in np.unique(f):
+            a, b = np.polyfit(p[f != k], y.to_numpy()[f != k], 1)
+            out.loc[f == k, s] = np.clip(a * p[f == k] + b, 0, 1)
+    return out
+
+
 def seed_matrix(df: pd.DataFrame) -> tuple[pd.Series, pd.DataFrame]:
     """(labels by image_id, predictions with one column per seed)."""
     P = df.pivot_table(index="image_id", columns="seed", values="pred")

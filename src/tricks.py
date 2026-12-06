@@ -105,9 +105,12 @@ def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray
     page_power   T72: w ~ (photographs of its page)^-power; 1 draws every page equally
                  often. A page has 20 to 43 photographs, often from one session, so
                  by default the big pages' content and rooms weigh twice as much
+    test_spread  6 Dec: w ~ 1 + 6.03 (y - 0.748)^2 (src/results.test_weights): label-shift
+                 importance weights, so the labelled rows are drawn with the test labels'
+                 spread (README: the training mean scores 0.230 in CV, 0.280 on the test)
     pseudo       factor for the pseudo-labelled test photographs (after the labelled ones)
     """
-    c = check(dict(c), {"eval_ok0", "label_power", "adv_power", "adv_file", "page_power", "pseudo"},
+    c = check(dict(c), {"eval_ok0", "label_power", "adv_power", "adv_file", "page_power", "test_spread", "pseudo"},
                "train.sampling")
     w = np.ones(len(rows))
     w[rows["eval_ok"].to_numpy() == 0] *= float(c.get("eval_ok0", 1.0))
@@ -126,6 +129,9 @@ def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray
     if pp:
         n = rows.groupby("page_id")["image_id"].transform("size").to_numpy()
         w *= n.astype(float) ** -pp
+    if c.get("test_spread"):
+        from src.results import test_weights
+        w *= test_weights(rows[TARGET].to_numpy())
     w = w / max(w[w > 0].mean(), 1e-12) if (w > 0).any() else w
     return np.concatenate([w, np.full(n_pseudo, float(c.get("pseudo", 1.0)))])
 

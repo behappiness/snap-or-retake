@@ -38,10 +38,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.blend import Blend  # noqa: E402
-from src.results import folds_of  # noqa: E402
+from src.results import folds_of, test_weights  # noqa: E402
 
 LEDGER = Path("reports/submissions.csv")
-TRAIN_MEAN, SPREAD = 0.748, 6.03            # README: the training mean scores 0.280 on the public board
 SIX_FOLD = 0.0019                           # 6-fold OOF optimism against 4-fold (c6_proxy vs proxy)
 
 
@@ -55,7 +54,7 @@ def oof_scores(source: str) -> tuple[float, float, int]:
     o = b.oof()
     o = o[o["eval_ok"] == 1]
     y, p = o["usability"].to_numpy(), o["pred"].to_numpy()
-    w = 1 + SPREAD * (y - TRAIN_MEAN) ** 2
+    w = test_weights(y)
     n = max(folds_of(f) for g in b.groups.values() for f in g)
     return float(np.sqrt(np.mean((p - y) ** 2))), float(np.sqrt(np.sum(w * (p - y) ** 2) / w.sum())), n
 
