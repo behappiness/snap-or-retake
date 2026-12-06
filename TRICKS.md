@@ -45,9 +45,10 @@ hurt.
 - **Queue.** A queue file is worked through by `scripts/lane.sh` workers
   (detached with `setsid`, so they outlive the agent's session), from a
   frozen worktree, so edits to the working copy never touch a running
-  experiment. Since 6 Dec: `logs/queue3.txt`, worktree `../snap-run3`, one
-  worker per GPU (`logs/queue.txt` / `../snap-run` and `logs/queue2.txt` /
-  `../snap-run2` are retired). A job started outside the queue (a test
+  experiment. Since 6 Dec evening: `logs/queue4.txt`, worktree `../snap-run4`
+  (with the audit fixes), one worker per GPU. The older queues are stopped and
+  their worktrees removed (`../snap-run3` once its last jobs end). A disk
+  guard (`logs/disk_guard_all.sh`) stops every queue under 0.8 GB free. A job started outside the queue (a test
   prediction, an all-data run) holds the GPU's lock (`flock -x
   logs/.gpu<N>.lock`, `logs/*.sh`), so it never shares a GPU with a heavy job.
   - Line kinds: `light` jobs share a GPU; `heavy` jobs (ConvNeXt) get it
