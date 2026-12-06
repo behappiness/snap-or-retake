@@ -1,0 +1,6 @@
+# c9 on the 4-fold split with seeds 42, 1, 2: the reference for further experiments on four folds
+# (6 folds cost ~1.6x per seed and their purpose, an untouched split for the combination, is spent),
+# and the step that joins the C chain to the signature chain in EXPERIMENTS.md. Checkpoints kept
+base: c9_bgaug.yaml
+seeds: [42, 1, 2]
+split: {n_folds: 4}
