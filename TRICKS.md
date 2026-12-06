@@ -191,6 +191,25 @@ What the public board says about the folds, from 13 submissions whose OOF predic
 - Two-model averages with c9 (c8, c10, c7, views11) gain nothing out of fold (best: 0.7 c9 + 0.3
   views11, −0.0003).
 
+## Second audit: leaks, selection and wiring (6 Dec, evening)
+
+Read in the code and checked on the data; what was wrong is fixed and committed.
+
+| check | finding |
+|---|---|
+| folds (`assign_folds`, group_strict) | no page and no photographer in two folds, 4- and 6-fold split (1841 photographs, 60 pages, 40 photographers) |
+| training rows | the validation fold and a `drop_fold` never reach the training loader; input statistics from training rows only; the last epoch is kept (`select: last`), the validation score never picks weights |
+| hand marks | `mask_final` (hand-marked) feeds only the training-time augmentation; a validation or test photograph is letterboxed without a mask. The rect view's corners come from the automatic SAM + ranker masks (`mask_sam_v4`) for train and test alike. Known optimism: the ranker was fitted on the marks of every training photograph, validation folds included: 96.8% right in sample vs 95.7% page-grouped, so about 1% of validation photographs get a better page than test would: the same in every C row |
+| pseudo-labels | off in every queued run except c9_4fold and c15 (the end of the queue); they pinned the test predictions (c12: public 0.11053 vs c9 0.12769) |
+| calibration, blends | each fold's linear map and blend weights fitted on the other folds only (`results.calibrated`, `Blend.oof`) |
+| bootstrap | resamples whole pages (`compare.py`) |
+| test predictions | each photograph on its own, eval mode, per checkpoint; the views read the test caches made the same way as train |
+| **test_preds seeds (fixed)** | it averaged every checkpoint present, including a seed whose folds were not all done, and skipped a folder written before: a run that gains seeds (sweep stage 2) would have been uploaded with its old seeds. Now the seeds of the OOF (complete seeds) are used and recorded in the file, a changed set is predicted again, and `Blend.test` refuses a mismatch |
+| **c17 layer decay (fixed)** | timm splits the ConvNeXt-T into 20 levels: 0.75 would train its stem at 0.4% of the top rate. 0.85 (4.6%) matches the ViT recipe (0.75 over 13 levels: 3%) |
+| schedule, decay | the step count divides by `accum` (c13); norms and biases get no weight decay; SWA re-estimates BatchNorm on training photographs |
+| test-spread weights | 6.03 comes from the README's constant scores (staff-published, CV 0.230 / public 0.280), not from our uploads; used to weight OOF and, in c18, the training loss |
+| selection | the sweep picks among ~8 settings on the same 60 pages: a winner gets fresh seeds, and the public board (a few uploads) is the outside check. The OOF->public fit was learned mostly on pinned uploads: its predictions for unpinned models are too pessimistic (c12: −0.0092) until c19 and c12_all add points |
+
 ## Hyperparameter sweep (from 6 Dec)
 
 The recipe's settings were inherited, not tuned for the DINOv3 ConvNeXt-T: its learning rate was tried at
