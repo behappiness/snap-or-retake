@@ -185,6 +185,70 @@ What the public board says about the folds, from 13 submissions whose OOF predic
 - Two-model averages with c9 (c8, c10, c7, views11) gain nothing out of fold (best: 0.7 c9 + 0.3
   views11, −0.0003).
 
+## Audit of the applied tricks (6 Dec)
+
+Each trick in or near the recipe, checked against how the method is meant to be used. Measurements are
+from this session's files.
+
+| trick | check | finding | action |
+|---|---|---|---|
+| T54/T55 pseudo-labels | teacher per fold never saw the student's validation pages (`teacher_fold`) | correct. But the targets are the teacher's raw, shrunk predictions (views11 OOF slope 1.093), and students copy it: slope 1.047 → 1.106 (c6_proxy → c6_combo), 1.046 → 1.081 (rows 11 → 17). Distillation targets should be calibrated estimates | **fixed**: `pseudo/views11_cal`, the teacher's linear map fitted without the student's fold (`Blend.fit_all(exclude_fold)`); c15 |
+| T47 SWA | averages epochs 9-12 | **not SWA**: the cosine takes the lr to ~0 there, so the average is the last epoch (hence −0.0001). SWA averages at a constant or cyclic rate | **fixed**: `train.swa.lr` floors the cosine; c16 |
+| T61 calibration | fitted on 3-model OOF predictions, applied to 18-model test means | averaging more models compresses the test predictions by only 1.1% (sd 0.2109 vs 0.2087): the fitted slope transfers | none |
+| T74 v4 corners | ranker fitted on the hand marks of all training photographs, validation folds included | in-sample right 96.8% vs page-grouped CV 95.7% (mean IoU 0.977 vs 0.975): no material optimism in the rect view's OOF | none |
+| T36 DINOv3 | input statistics | the backbone's own `pretrained_cfg` mean/std, grey = the RGB mean (src/model.py) | none |
+| T77 bgaug | label kept | page pixels and size unchanged (tests/test_bgaug.py); photo view only; pseudo-labelled test photographs augmented with their v4 masks | none |
+| layer decay | used by the DINOv2 recipe (row 30), not on DINOv3 | untested on the current backbone; fine-tuning distorts pretrained features out of distribution (Kumar et al. 2022) | c17 |
+| row 14 LP-FT | the probe's sigmoid saturated (train RMSE 0.336) | **invalid test** (a bug, not a result) | covered by c17 (same aim, no probe) |
+| T9, T10, T31, T32, T34, T48 | rejected on SmallCNN only | **not evidence** for ConvNeXt (the screen does not transfer, "Screen vs confirmation") | T34 → its proper form, c18 (label-shift weights); T48 → flatness via c16; T31/T32 aim at shrinkage, now handled by calibration; T9/T10 not retried (cost) |
+| T33, T40 | rejected after seed 42 at +0.005 | valid: 4.5x the one-seed Δ sd of 0.0011 | none |
+
+**Metrics (6 Dec).** `scripts/compare.py` reports, beside the official RMSE: the **test-weighted** RMSE
+(rows weighted 1 + 6.03 (y − 0.748)², so the training mean scores 0.280 as on the public board) and the
+**calibrated** RMSE (each seed through a linear map fitted on the other folds), plus slope and Spearman.
+Every final submission is calibrated, so the calibrated score is the deployment-faithful one; the
+weighted one shows what the test's extremes add. On c8 → c9: RMSE −0.0012, weighted −0.0014,
+calibrated −0.0009, all P ≥ 0.90.
+
+### Small and no-effect tricks: what theory says for the test
+
+The test is new pages, phones and rooms, with more spread labels. A trick can be flat out of fold and
+still help there if its mechanism is about robustness, variance or the extremes. Kept for that reason,
+cheapest first; each is measured out of fold first, and gets a public test only if it is not worse there:
+
+| trick | OOF so far | why it could help on the test | plan |
+|---|---|---|---|
+| T59/T60 mirror (+ rot180 on rect) TTA | −0.0003 / −0.0013 (proxy) | averaging views cuts prediction variance, which is larger on unfamiliar inputs; no training | re-predicted on c9 tonight; one upload if not worse |
+| T47 SWA, done right | −0.0001 (not SWA) | flat minima generalise under domain shift (SWAD) | c16 |
+| layer decay / LoRA (T41) | LoRA +0.0001 | keeping pretrained features helps out of distribution | c17; LoRA only if c17 helps |
+| calibrated pseudo-labels | – | removes the inherited shrinkage on the test pixels themselves | c15 |
+| label-shift weights | – | trains for the test's label spread | c18 |
+| T12 mask channel | −0.0010 (P 0.86) | says where the page is in a new room | after c15-c18, if time |
+| T06 200 dpi, T71/T75 margin on v4 | +0.0002 / +0.0010 | no test-specific mechanism found; 200 dpi costs 13 GB and time | dropped |
+| T70 paper-state features, T14 side features, EMA, T58 test-time adaptation, C-RADIO | 0 | the network already sees the outline; EMA is a weak SWA; adaptation has no regression theory; C-RADIO overfits | dropped (C-RADIO only as an ensemble member if time) |
+
+### Worse tricks: why, and what they would cost publicly
+
+Rough public effect = 0.76 x the out-of-fold Δ (slope of the OOF-to-public fit at our level); the Δ were
+measured on the proxy, so these are estimates. None gets an upload.
+
+| trick | OOF Δ | ≈ public | likely reason |
+|---|---|---|---|
+| T53 distillation (clean teacher) | +0.0082 | +0.006 | its gain was a leak; a clean teacher only adds its own errors |
+| T40 intermediate-layer fusion | +0.0081 (1 seed) | +0.006 | early-stage features dilute the pooled head; no mechanism for this label |
+| T73 same-page pairs | +0.0059 | +0.0045 | less diverse batches; the pair loss competes with the main one |
+| T33 drop eval_ok = 0 | +0.0051 (1 seed) | +0.004 | those photographs still carry signal |
+| row 38 quarter turns | +0.0051 | +0.004 | learning the invariance costs more than it gives with 60 pages |
+| T25 C-Mixup | +0.0025 | +0.002 | mixing two photographs mixes the quality the label measures |
+| T79 rect view without mirror/shift | +0.0024 | +0.002 | the augmentation regularises the strong model |
+| T41 last-2-stage fine-tuning | +0.0024 | +0.002 | too few parameters adapt |
+| T08 crop without warp | +0.0022 | +0.002 | loses the rectification that makes geometry free for the label |
+| T72 equal page weights | +0.0021 | +0.0016 | resampling shows fewer distinct photographs |
+| T39 attention pooling | +0.0016 / +0.0032 | +0.001-0.002 | avg+max already covers the worst region; attention overfits 60 pages |
+| T61 isotonic, T63 learned blend weights | +0.0015 / +0.0008 | +0.001 | fitted steps and weights follow fold noise |
+| T16 masked background | +0.0009 | +0.0007 | removes the framing context (distance, page size in the frame) |
+| T26 blur / jitter, rows 16, 12 | large | – | they change what the label measures, or give a per-page shortcut |
+
 ## Selection bias (Occam's razor)
 
 We test about 40 tricks and settings on the same 1794 photographs of 60
