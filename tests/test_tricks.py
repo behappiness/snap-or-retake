@@ -108,6 +108,12 @@ def test_tta_views_shapes():
         tta_views(x, ["spin"])
 
 
+def test_tta_flips_are_the_four_flips_of_the_image():
+    x = torch.rand(1, 1, 4, 3)
+    _, h, v, r = tta_views(x, ["mirror", "vflip", "rot180"])
+    assert torch.equal(h, x.flip(-1)) and torch.equal(v, x.flip(-2)) and torch.equal(r, x.flip(-1).flip(-2))
+
+
 def test_blend_rank_is_per_photograph():
     rng = np.random.default_rng(0)
     ref = rng.random((200, 2))

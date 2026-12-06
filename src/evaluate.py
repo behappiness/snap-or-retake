@@ -32,7 +32,7 @@ def mirror(x):
     return x.flip(-1)
 
 
-TTA = ("mirror", "rot180", "shift", "scale")
+TTA = ("mirror", "vflip", "rot180", "shift", "scale")
 
 
 def tta_of(cfg: dict, flag: bool = False):
@@ -83,6 +83,8 @@ def tta_views(x, names, shift: int = 16, scales=(0.9, 1.1)) -> list:
     views = [x]
     if "mirror" in names:
         views.append(_map_images(x, lambda t: t.flip(-1)))
+    if "vflip" in names:                            # top-bottom; with mirror and rot180: all four flips
+        views.append(_map_images(x, lambda t: t.flip(-2)))
     if "rot180" in names:
         views.append(_map_images(x, lambda t: t.flip(-1).flip(-2)))
     if "shift" in names:
@@ -97,7 +99,7 @@ def predict(model: nn.Module, loader, amp: bool = True, tta=False, cfg: dict | N
     """Usability in [0, 1] for every photograph of the loader, in order.
 
     `tta`: False, True (the left-right mirror, as before) or a list of
-    transforms (T60: mirror, rot180, shift, scale); the prediction is the mean
+    transforms (T60: mirror, vflip, rot180, shift, scale); the prediction is the mean
     over the photograph and its variants. With cfg["predict"]["adapt"] (T58)
     each photograph first adapts the network's norm layers to itself
     (src/adapt.py). Still one image in, one prediction out.

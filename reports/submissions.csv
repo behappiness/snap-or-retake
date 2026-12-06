@@ -1,18 +1,19 @@
 date,file,kaggle_ref,sources,hypothesis,n_folds,oof,oof_w,pred_public,public
-2026-11-12,lr1e-3.csv,58276384,,"lab 5 submission (SmallCNN, lr 1e-3, 512 px)",,,,,0.23777
-2026-11-25,convnext_t_768.csv,58907867,,row 6 trained on all photographs (no OOF),,,,,0.13643
-2026-11-25,convnext_t_768_4fold.csv,58908149,models/v_convnext_t_768,"row 6, four fold models",4.00000,0.11840,0.13190,,0.13564
-2026-11-25,convnext_4variants_16.csv,58908160,models/v_convnext_t_768;models/v_convnext_t_1024;models/v_convnext_t_768_rgb;models/v_convnext_s_768,rows 6-9 averaged,4.00000,0.11491,0.12782,,0.13559
-2026-11-25,mean6_24folds_tta.csv,58910859,models/v_convnext_t_1024;models/v_convnext_t_768_rgb;models/v_convnext_s_768;models/v_effv2s_768;models/v_convnext_t_768_avgmax;models/v_convnext_t_768_avgmax_seed1,"six-model mean, mirror TTA",4.00000,0.11156,0.12449,,0.13085
-2026-11-25,mean6_plus_student.csv,58913062,,six-model mean + pseudo-label student,,,,,0.13088
-2026-11-26,dinov2_pseudo_4fold_tta.csv,58922520,models/n_dinov2_b_644_pseudo,"row 21 DINOv2-B, mirror TTA",4.00000,0.10702,0.11713,,0.12939
-2026-11-26,blend_dinov2x3_cnx3_tta.csv,58923889,,"row 21 x3 + three ConvNeXt, weighted",,,,,0.12969
-2026-11-26,resnet18_768_4fold.csv,58923929,models/s1_resnet18_768,"row 2 ResNet-18, diagnostic",4.00000,0.14120,0.15247,,0.15902
-2026-11-26,dinov2_base_ld_8folds_tta.csv,58940284,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld,rows 21 + 30,4.00000,0.10529,0.11644,,0.12923
-2026-11-26,dinov2x4_16folds_tta.csv,58944493,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644,four DINOv2 students,4.00000,0.10463,0.11593,,0.12864
-2026-11-28,dinov2x6_24folds_tta.csv,59070884,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644;models/d_dinov2_ld_rgbj;models/d_dinov2_b_868_ld,six DINOv2 students,4.00000,0.10422,0.11577,,0.12837
-2026-11-29,dinov2x8_rect_32folds_tta.csv,59078533,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644;models/d_dinov2_ld_rgbj;models/d_dinov2_b_868_ld;models/d_dinov2_ld_rect;models/d_dinov2_ld_rect644,+ two rectified-view students,4.00000,0.10308,0.11522,,0.12688
-2026-11-29,dinov2x9_rect_36folds_tta.csv,59085446,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644;models/d_dinov2_ld_rgbj;models/d_dinov2_b_868_ld;models/d_dinov2_ld_rect;models/d_dinov2_ld_rect644;models/d_dinov2_ld_rect1092,+ rect 1092,4.00000,0.10272,0.11497,,0.12632
-2026-11-29,dinov2_views11_5050_tta.csv,59101250,configs/blends/views11.yaml,photo / rect view blend 50/50,4.00000,0.10239,0.11483,,0.12544
-2026-12-06,c9_bgaug_6fold.csv,59452056,models/combo/c9_bgaug,"c9: DINOv3 ConvNeXt-T, two views, pseudo-labels, bgaug on the photo view",6.00000,0.09788,0.11213,,0.12769
-2026-12-06,c9_linear.csv,59452382,configs/blends/c9_linear.yaml,shrinkage: c9 + linear calibration on its OOF,6.00000,0.09712,0.10752,,0.12233
+2026-11-12,lr1e-3.csv,58276384.00000,,"lab 5 submission (SmallCNN, lr 1e-3, 512 px)",,,,,0.23777
+2026-11-25,convnext_t_768.csv,58907867.00000,,row 6 trained on all photographs (no OOF),,,,,0.13643
+2026-11-25,convnext_t_768_4fold.csv,58908149.00000,models/v_convnext_t_768,"row 6, four fold models",4.00000,0.11840,0.13190,,0.13564
+2026-11-25,convnext_4variants_16.csv,58908160.00000,models/v_convnext_t_768;models/v_convnext_t_1024;models/v_convnext_t_768_rgb;models/v_convnext_s_768,rows 6-9 averaged,4.00000,0.11491,0.12782,,0.13559
+2026-11-25,mean6_24folds_tta.csv,58910859.00000,models/v_convnext_t_1024;models/v_convnext_t_768_rgb;models/v_convnext_s_768;models/v_effv2s_768;models/v_convnext_t_768_avgmax;models/v_convnext_t_768_avgmax_seed1,"six-model mean, mirror TTA",4.00000,0.11156,0.12449,,0.13085
+2026-11-25,mean6_plus_student.csv,58913062.00000,,six-model mean + pseudo-label student,,,,,0.13088
+2026-11-26,dinov2_pseudo_4fold_tta.csv,58922520.00000,models/n_dinov2_b_644_pseudo,"row 21 DINOv2-B, mirror TTA",4.00000,0.10702,0.11713,,0.12939
+2026-11-26,blend_dinov2x3_cnx3_tta.csv,58923889.00000,,"row 21 x3 + three ConvNeXt, weighted",,,,,0.12969
+2026-11-26,resnet18_768_4fold.csv,58923929.00000,models/s1_resnet18_768,"row 2 ResNet-18, diagnostic",4.00000,0.14120,0.15247,,0.15902
+2026-11-26,dinov2_base_ld_8folds_tta.csv,58940284.00000,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld,rows 21 + 30,4.00000,0.10529,0.11644,,0.12923
+2026-11-26,dinov2x4_16folds_tta.csv,58944493.00000,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644,four DINOv2 students,4.00000,0.10463,0.11593,,0.12864
+2026-11-28,dinov2x6_24folds_tta.csv,59070884.00000,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644;models/d_dinov2_ld_rgbj;models/d_dinov2_b_868_ld,six DINOv2 students,4.00000,0.10422,0.11577,,0.12837
+2026-11-29,dinov2x8_rect_32folds_tta.csv,59078533.00000,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644;models/d_dinov2_ld_rgbj;models/d_dinov2_b_868_ld;models/d_dinov2_ld_rect;models/d_dinov2_ld_rect644,+ two rectified-view students,4.00000,0.10308,0.11522,,0.12688
+2026-11-29,dinov2x9_rect_36folds_tta.csv,59085446.00000,models/n_dinov2_b_644_pseudo;models/d_dinov2_ld;models/d_dinov2_b_868;models/d_dinov2_l_644;models/d_dinov2_ld_rgbj;models/d_dinov2_b_868_ld;models/d_dinov2_ld_rect;models/d_dinov2_ld_rect644;models/d_dinov2_ld_rect1092,+ rect 1092,4.00000,0.10272,0.11497,,0.12632
+2026-11-29,dinov2_views11_5050_tta.csv,59101250.00000,configs/blends/views11.yaml,photo / rect view blend 50/50,4.00000,0.10239,0.11483,,0.12544
+2026-12-06,c9_bgaug_6fold.csv,59452056.00000,models/combo/c9_bgaug,"c9: DINOv3 ConvNeXt-T, two views, pseudo-labels, bgaug on the photo view",6.00000,0.09788,0.11213,,0.12769
+2026-12-06,c9_linear.csv,59452382.00000,configs/blends/c9_linear.yaml,shrinkage: c9 + linear calibration on its OOF,6.00000,0.09712,0.10752,,0.12233
+2026-12-06,c12_6fold.csv,59458202.00000,configs/blends/c12.yaml,c9 without pseudo-labels: better OOF (slope 1.006); tests whether pseudo-labels pinned c9 test predictions (c9 missed its prediction by 0.0044),6.00000,0.09387,0.10410,0.11970,0.11053

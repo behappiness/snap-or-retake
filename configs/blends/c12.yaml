@@ -1,0 +1,5 @@
+# c12 (c9 without pseudo-labels; EXPERIMENTS C7) alone, uncalibrated: its OOF slope is 1.006, and the nested
+# linear map makes it worse (0.0949 vs 0.0939). The upload tests whether pseudo-labels pinned c9's test predictions
+groups: {c12: [models/combo/c12_nopseudo_ck]}
+method: fixed
+weights: {c12: 1.0}
