@@ -1,3 +1,5 @@
-# c12 = c9 without the pseudo-labelled test photographs (T55): ablation. No checkpoints
+# c12 = c9 without the pseudo-labelled test photographs (T55): ablation, and a test of the hypothesis that
+# pseudo-labels pin the student's test predictions to the teacher's (c9 vs views11 on test: corr 0.995;
+# out of fold 0.978). Checkpoints kept, so it can be submitted
 base: c9_bgaug.yaml
-train: {pseudo: null, save_checkpoint: false}
+train: {pseudo: null}
