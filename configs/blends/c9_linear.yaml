@@ -1,0 +1,6 @@
+# c9 alone with T61 linear calibration fitted on its out-of-fold rows: its predictions are shrunk to the
+# mean (OOF slope 1.09-1.13 in every fold), and the test labels are more spread out than the training ones
+groups: {c9: [models/combo/c9_bgaug]}
+method: fixed
+weights: {c9: 1.0}
+calibrate: linear

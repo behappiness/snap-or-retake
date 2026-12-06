@@ -1,0 +1,6 @@
+# c13 = c9 on the DINOv3 ConvNeXt-S (50M parameters, 3x T's stage-3 depth): more capacity, same recipe.
+# Batch 8 x accum 2 = c9's 16 (LayerNorm: the same update). Seed 7 first, staged against c9; checkpoints kept
+base: c9_bgaug.yaml
+seeds: [7]
+model: {name: convnext_small.dinov3_lvd1689m}
+train: {batch_size: 8, accum: 2}
