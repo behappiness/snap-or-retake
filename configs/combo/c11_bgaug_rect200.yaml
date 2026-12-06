@@ -1,0 +1,4 @@
+# c11: c9 (bgaug on the photo view) and c10 (200 dpi rect view) together; kept only if both help c8.
+# Checkpoints kept, for test predictions
+base: c9_bgaug.yaml
+data: {views: [{}, {work: data/work/rect200_v4, cache_size: 2339, cache_format: npy, page_mask: full, bgaug: null}]}
