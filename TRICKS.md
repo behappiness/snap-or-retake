@@ -146,7 +146,18 @@ seeds 7, 8, 9 (data that played no part in choosing the tricks): 0.1067 vs
 their separate gains there (T15 −0.0050, T03 −0.0025, T06 −0.0023, T55
 −0.0055) is −0.0153, so they overlap, as expected for three that all
 change the page view.
-Ablations next.
+
+c7 and c8 (6 folds, seeds 7, 8, 9, each one change against the one before):
+
+| run | change | single | Δ | 95% | ensemble |
+|---|---|---|---|---|---|
+| c7_rectv4 | c6_combo with the rect view from the v4 corners (T74), 1448 px | 0.1021 | −0.0046 vs c6 | [−0.0063, −0.0029] | 0.1011 |
+| c8_dinov3 | c7 on the DINOv3 ConvNeXt-T, lr 2e-5 (T36) | **0.0998** | −0.0023 vs c7 | [−0.0048, −0.0002] | 0.0990 |
+
+c8 is the best so far. It kept no checkpoints (disk), so the final candidate is
+retrained with them. Running: c9 = c8 + T77 on the photo view only
+(a view's own `bgaug: null` keeps the rect view as it was); c10 = c8 with the rect
+view at 200 dpi (2339 px, npy) from the v4 corners. Ablations after.
 
 ## Selection bias (Occam's razor)
 
@@ -223,6 +234,11 @@ why "small +" results need the confirmation step below.
 | 74 | Rect corners from the ranker refitted on all 1841 marks, uncertain masks kept | `rectify.py --masks data/work/mask_sam_v4 --use-uncertain` | built | −0.0055 (1.00) vs T69, 95% [−0.0085, −0.0025]; −0.0103 vs T03 | +
 | 72 | Equal weight per page | `train.sampling.page_power: 1.0` | built | SmallCNN −0.0005, 95% [−0.0024, +0.0014]; ConvNeXt +0.0021 (0.01), [+0.0002, +0.0039] | bad
 | 73 | Same-page pairs, their label difference learned | `train.page_pairs: {pairs: 4, weight: 1.0}` (`src/tricks.py` PageBatches) | built | SmallCNN +0.0108 [+0.0047, +0.0170]; ConvNeXt +0.0059 (0.00), [+0.0029, +0.0091] | bad
+| 75 | v4 corners with a 3% margin | `rectify.py --margin 3` → `data/work/rect_v4_m3` | built | +0.0010 (0.18) vs T74, 95% [−0.0012, +0.0030] | 0 | the margin helped the v3 corners (T71) but not the better v4 ones. Hypothesis: it made up for corners that cut into the page |
+| 76 | Page turned and moved only, background as photographed (SmallCNN A10) | `train.bgaug.background.p: 0` | built | −0.0001 (0.52) vs proxy, 95% [−0.0029, +0.0025] | 0 | ConvNeXt, hand-marked masks (`data.mask_dir: mask_final`) |
+| 77 | Full page-aware augmentation (SmallCNN A06, EXPERIMENTS row 43) | `train.bgaug` as row 43 | built | −0.0030 (1.00) vs proxy, 95% [−0.0056, −0.0007] | + | ConvNeXt, hand-marked masks. On SmallCNN it was +0.0015 and the move-only variant (T76) the best: the screen ranked them the other way round. DINOv2 gained nothing from it (EXPERIMENTS row 46): c9 tests it on DINOv3 |
+| 78 | DINOv3 ConvNeXt-T on the rect view alone | `model.name: convnext_tiny.dinov3_lvd1689m`, lr 2e-5 | built | −0.0013 (0.79) vs T74, 95% [−0.0049, +0.0019] | 0 | on the photo view it was −0.0039 (T36); in the combination c8 −0.0023 |
+| 79 | Rect view without mirror and shift (SmallCNN R04) | `augment: none`, `max_shift: 0` | built | +0.0024 (0.01) vs T74, 95% [+0.0005, +0.0044] | bad | SmallCNN −0.0032 on fresh seeds; ConvNeXt the reverse. The rect view keeps mirror, shift 16 and 180° turns |
 | 21 | Another photo's background | – | not planned | – | | |
 | 22 | bgaug on the native / rectified caches | `data.page_mask: sam \| full \| none` | built | +0.0007 (0.15) vs T02 | small − | rectified pages: `full`, the whole image is page. ConvNeXt |
 | 23 | Synthetic damage with an analytic label | `train.damage` | existing | – | | rows 39–40: no |
@@ -262,9 +278,15 @@ ConvNeXt was not: EXPERIMENTS row 44).
 Rect view (v4 corners, 3% margin; reference R00 = mirror, shift 16, 180° turns,
 single 0.1753, −0.0207 against the photo view): R04 without mirror and shift
 **−0.0034** [−0.0059, −0.0007], all seeds better; R01 without the turns −0.0015,
-R02 / R03 shift 0 / 32 within noise. R04 on fresh data (F03 vs F02, 6 folds, seeds 7-9): −0.0032, 95% [−0.0054, −0.0011], P 1.00: it holds. Hypothesis: the rectified page already sits where the labeller's page sat, so moving or mirroring it only adds variation the label never had. ConvNeXt: T79.
+R02 / R03 shift 0 / 32 within noise. R04 on fresh data (F03 vs F02, 6 folds, seeds 7-9): −0.0032, 95% [−0.0054, −0.0011], P 1.00: it holds. Hypothesis: the rectified page already sits where the labeller's page sat, so moving or mirroring it only adds variation the label never had. ConvNeXt: T79, +0.0024: does not transfer; the hypothesis fails on the strong model.
 
 E02 (A06 at 20 epochs) vs E01 (20 epochs): +0.0012 [−0.0020, +0.0046]: the background augmentation does not need longer training on SmallCNN.
+
+Transfer to ConvNeXt (T76, T77, T79): none of the sweep's three findings held. The
+move-only winner (A10) gave nothing, the full augmentation it ranked below gave
+−0.0030, and the rect view without augmentation got worse. Augmentation is
+decided on ConvNeXt: T77 on the photo view, T17 settings (mirror, shift 16, 180°
+turns) on the rect view.
 
 ## C. Targets and losses
 
