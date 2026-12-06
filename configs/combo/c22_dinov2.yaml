@@ -1,0 +1,8 @@
+# c22 = c19 (no pseudo-labels, two views, 4 folds) on the DINOv2 ViT-B/14 with registers at 644 px (46 x 46
+# patches) with its tuned recipe (EXPERIMENTS row 30: top lr 5e-5, layer decay 0.75). Every DINOv2 upload so far
+# trained on pseudo-labels (mean6), which pinned its test predictions (c12, 6 Dec): its public scores undersold it.
+# Changes: backbone, input size, learning rates. A second family for the ensemble. Seed 42 first (--seeds 42)
+base: c19_nopseudo_4fold.yaml
+data: {image_size: 644}
+model: {name: vit_base_patch14_reg4_dinov2.lvd142m, timm_kwargs: {img_size: 644}, grad_checkpointing: true}
+train: {lr: 5.0e-5, layer_decay: 0.75}
