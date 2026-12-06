@@ -153,7 +153,6 @@ c7 and c8 (6 folds, seeds 7, 8, 9, each one change against the one before):
 |---|---|---|---|---|---|
 | c7_rectv4 | c6_combo with the rect view from the v4 corners (T74), 1448 px | 0.1021 | −0.0046 vs c6 | [−0.0063, −0.0029] | 0.1011 |
 | c8_dinov3 | c7 on the DINOv3 ConvNeXt-T, lr 2e-5 (T36) | **0.0998** | −0.0023 vs c7 | [−0.0048, −0.0002] | 0.0990 |
-
 | c9_bgaug | c8 + T77 on the photo view only (the rect view's own `bgaug: null`), hand-marked masks | **0.0987** | −0.0012 vs c8 | [−0.0025, +0.0001] | **0.0979** |
 | c10_rect200 | c8 with the rect view at 200 dpi (2339 px, npy) from the v4 corners | 0.1001 | +0.0002 vs c8 | [−0.0003, +0.0008] | 0.0993 |
 
@@ -164,6 +163,34 @@ half way. Two-model averages of the seed ensembles against c9 alone: c9+c8 +0.00
 c9+c10 +0.0002, c9+c7 +0.0005, all within ±0.0018: these models are too alike to
 blend. c9 kept checkpoints: `submissions/c9_bgaug_6fold.csv` (18 fold models).
 Ablation running: c12 = c9 without pseudo-labels.
+
+## Test transfer (6 Dec)
+
+What the public board says about the folds, from 13 submissions whose OOF predictions we have
+(`EXPERIMENTS.md` leaderboard checks):
+
+- **Plain OOF tracks the public score.** Fit public² = a + b·OOF² over the 12 older submissions:
+  residual sd 0.0017, Spearman 0.96. The test's extra error, sqrt(public² − OOF²), is 0.066-0.075 for
+  every model up to views11.
+- **c9 is the exception:** public 0.12769, 0.0044 worse than its OOF predicts (extra error 0.082). Two
+  known parts: its OOF is on the 6-fold split, about 0.002 more optimistic than 4-fold (c6_proxy vs
+  proxy: 0.0019); and its test predictions follow its pseudo-label teacher: correlation with the views11
+  submission 0.995 on test, 0.978 out of fold. Hypothesis: the pseudo-labels (1628 test photographs, as
+  many as the labelled ones) pin the student's test predictions to the teacher's, so gains on the
+  training pages barely reach the test. Test: c12 (no pseudo-labels), submitted.
+- **Shrinkage.** c9's predictions are pulled to the mean (bias +0.19 below 0.2, −0.04 above 0.8); a
+  linear map fitted on its OOF rows has slope 1.09-1.13 in every fold: OOF 0.0979 → 0.0971 (nested),
+  public 0.12769 → **0.12233** (`configs/blends/c9_linear.yaml`, Kaggle 59452382). The README says why
+  the public gain is 7x the OOF one: the test labels are more spread out (the constant scores 0.230 in
+  CV, 0.280 on the public board), and shrinkage costs most at the extremes.
+- **A test-like OOF.** Reweighting the training photographs so the constant scores 0.280 (w = 1 +
+  6.03 (y − 0.748)²; or a tilt to low labels) ranks the submissions no better than plain OOF (residual
+  sd 0.0019 / 0.0022), but predicts the calibration's public gain (−0.0044 / −0.0046 against −0.0054;
+  plain −0.0008). So: plain OOF for models, the weighted OOF as a second view for calibration. The
+  weighted fit gives slope 1.15 (OOF weighted 0.1070 vs 0.1075 for the plain fit's 1.10): not enough to
+  switch on; the weight family is an assumption.
+- Two-model averages with c9 (c8, c10, c7, views11) gain nothing out of fold (best: 0.7 c9 + 0.3
+  views11, −0.0003).
 
 ## Selection bias (Occam's razor)
 
