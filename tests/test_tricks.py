@@ -223,3 +223,26 @@ def test_test_spread_weights_follow_the_label_distance_from_the_mean():
     rows = pd.DataFrame({"usability": [0.05, 0.75, 1.0], "eval_ok": [1, 1, 1], "image_id": ["a", "b", "c"], "page_id": [1, 1, 2]})
     w = sample_weights(rows, {"test_spread": True}, n_pseudo=2)
     assert w[0] > w[2] > w[1] and abs(w[:3].mean() - 1) < 1e-9 and (w[3:] == 1).all()
+
+
+def test_test_preds_uses_a_repredict_folders_source_and_only_its_predict_settings(tmp_path):
+    """T60: a repredict folder's upload is its source's checkpoints with its own predict section; any
+    other difference (or a run without checkpoints, e.g. save_checkpoint: false with --ref) is refused."""
+    import sys
+
+    import yaml
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    from test_preds import source_of
+    src, tta, other = tmp_path / "src", tmp_path / "tta", tmp_path / "other"
+    base = {"seeds": [7], "train": {"lr": 2e-5}, "predict": {"tta": []}}
+    for f, cfg in ((src, base), (tta, {**base, "seed": 9, "predict": {"tta": ["mirror", "vflip"]}}),
+                   (other, {**base, "train": {"lr": 4e-5}})):
+        f.mkdir()
+        (f / "config.yaml").write_text(yaml.safe_dump(cfg))
+    (src / "m_fold0_seed7.pt").write_bytes(b"")
+    for f in (tta, other):
+        (f / "ref.txt").write_text(f"{src}\n")
+    assert source_of(src) == (src, None)
+    assert source_of(tta) == (src, {"tta": ["mirror", "vflip"]})
+    with pytest.raises(SystemExit):
+        source_of(other)

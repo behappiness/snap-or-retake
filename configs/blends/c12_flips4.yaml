@@ -1,0 +1,6 @@
+# c12 with test-time flips (T60): left-right, top-bottom and both, averaged with the photograph itself
+# (models/combo/c12_tta_flips4, re-predicted from c12's checkpoints: OOF single 0.0942 vs 0.0959, -0.0017
+# [-0.0031, -0.0003]; calibrated -0.0018; weighted -0.0009, inside the noise). Uncalibrated, as c12
+groups: {c12_flips4: [models/combo/c12_tta_flips4]}
+method: fixed
+weights: {c12_flips4: 1.0}

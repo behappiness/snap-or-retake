@@ -10,6 +10,10 @@ submission and its OOF score describe the same models; the file records them (co
 folder already written with the same seeds is skipped, so blends of any subset of models need no new
 inference (scripts/blend.py); one that has gained seeds since is predicted again. Each photograph is
 predicted on its own.
+
+A re-prediction folder (scripts/repredict.py: no checkpoints; ref.txt names the trained run, whose
+config it repeats but for `predict`) is predicted with its source's checkpoints and its own predict
+settings (T60 TTA), and written under its own name: the upload is what its OOF scored.
 """
 from __future__ import annotations
 
@@ -18,12 +22,25 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 from torch.utils.data import DataLoader
 
 from src.data import cache_path, make_dataset, test_table
 from src.evaluate import predict, tta_of
 from src.model import load_checkpoint
 from src.results import checkpoints, folds_of, load_oof
+
+
+def source_of(folder: Path) -> tuple[Path, dict | None]:
+    """(the folder holding the checkpoints, the predict settings that override theirs, or None)."""
+    if list(folder.glob("*.pt")) or not (folder / "ref.txt").exists():
+        return folder, None
+    src = Path((folder / "ref.txt").read_text().strip())
+    mine, theirs = (yaml.safe_load((f / "config.yaml").read_text()) for f in (folder, src))
+    rest = lambda c: {k: v for k, v in c.items() if k not in ("predict", "seed")}  # noqa: E731
+    if rest(mine) != rest(theirs):
+        raise SystemExit(f"{folder}: no checkpoints, and its config differs from {src}'s beyond predict")
+    return src, mine["predict"]
 
 
 def main() -> None:
@@ -41,13 +58,16 @@ def main() -> None:
             print(f"{dst} exists (seeds {tag}), skipped")
             continue
         sub, n = None, folds_of(folder)
+        ck_folder, pred_cfg = source_of(folder)
         for k in range(n):
             per_seed = []
-            cks = [c for c in checkpoints(folder, k) if int(c.stem.rsplit("_seed", 1)[1]) in seeds]
+            cks = [c for c in checkpoints(ck_folder, k) if int(c.stem.rsplit("_seed", 1)[1]) in seeds]
             if len(cks) != len(seeds):                  # every fold must average the same seeds as the OOF
                 raise SystemExit(f"{folder} fold {k}: checkpoints {[c.name for c in cks]}, OOF seeds {tag}")
             for ck in cks:
                 model, cfg = load_checkpoint(ck)
+                if pred_cfg is not None:
+                    cfg["predict"] = pred_cfg
                 if sub is None:
                     sub = test_table(cfg)[["image_id"]].copy()
                 dl = DataLoader(make_dataset(cfg, [cache_path(cfg, "test", i) for i in sub["image_id"]]),
