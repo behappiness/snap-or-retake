@@ -1,6 +1,0 @@
-# c12 (c9 without pseudo-labels) with T61 linear calibration fitted on its out-of-fold rows: the
-# pseudo-label test (6 Dec): without the views11 teacher the OOF slope is 1.006 (c9 1.102)
-groups: {c12: [models/combo/c12_nopseudo_ck]}
-method: fixed
-weights: {c12: 1.0}
-calibrate: linear

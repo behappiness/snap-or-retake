@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from src.results import oof_mean
+from src.results import load_oof, oof_mean
 
 METHODS = ("fixed", "mean", "caruana", "nnls", "rank")
 KEYS = {"groups", "method", "weights", "caruana_iters", "calibrate", "test_dir"}
@@ -176,7 +176,12 @@ class Blend:
                 p = self.test_dir / f"{f.name}.csv"
                 if not p.exists():
                     raise SystemExit(f"{p} missing: python scripts/test_preds.py {f}")
-                parts.append(pd.read_csv(p).set_index("image_id")[column])
+                d = pd.read_csv(p).set_index("image_id")
+                seeds = " ".join(map(str, sorted(int(s) for s in load_oof(f, eval_ok=False)["seed"].unique())))
+                if "seeds" not in d or str(d["seeds"].iloc[0]) != seeds:     # the upload must be the OOF's models
+                    raise SystemExit(f"{p}: seeds {d['seeds'].iloc[0] if 'seeds' in d else 'unrecorded'}, "
+                                     f"OOF seeds {seeds}: python scripts/test_preds.py {f}")
+                parts.append(d[column])
             cols[g] = pd.concat(parts, axis=1).mean(axis=1, skipna=False)
         X = pd.DataFrame(cols)[self.names].dropna()
         p = self.calibrator(combine(self.method, X.to_numpy(), self.w, self.ref))
