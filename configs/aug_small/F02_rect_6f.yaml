@@ -1,0 +1,4 @@
+# R00 (rect view, mirror + shift 16 + 180 turns) on the 6-fold split with fresh seeds: the reference of F03
+base: R00_rect.yaml
+seeds: [7, 8, 9]
+split: {n_folds: 6}
