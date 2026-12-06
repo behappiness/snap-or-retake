@@ -43,7 +43,10 @@ def main() -> None:
         sub, n = None, folds_of(folder)
         for k in range(n):
             per_seed = []
-            for ck in [c for c in checkpoints(folder, k) if int(c.stem.rsplit("_seed", 1)[1]) in seeds]:
+            cks = [c for c in checkpoints(folder, k) if int(c.stem.rsplit("_seed", 1)[1]) in seeds]
+            if len(cks) != len(seeds):                  # every fold must average the same seeds as the OOF
+                raise SystemExit(f"{folder} fold {k}: checkpoints {[c.name for c in cks]}, OOF seeds {tag}")
+            for ck in cks:
                 model, cfg = load_checkpoint(ck)
                 if sub is None:
                     sub = test_table(cfg)[["image_id"]].copy()

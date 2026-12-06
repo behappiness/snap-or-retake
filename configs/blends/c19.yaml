@@ -1,0 +1,5 @@
+# c19 (c12's config on the 4-fold split, seeds 42, 1, 2) alone, uncalibrated. The upload adds an unpinned
+# 4-fold point to the OOF -> public fit (scripts/public_fit.py), which was learned on pinned models.
+groups: {c19: [models/combo/c19_nopseudo_4fold]}
+method: fixed
+weights: {c19: 1.0}
