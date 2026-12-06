@@ -1,5 +1,7 @@
-# c17 = c19 (no pseudo-labels, 4 folds) + layer-wise lr decay 0.75 (audit, 6 Dec): fine-tuning moves the pretrained low layers
-# least, which keeps general features and helps out of distribution (Kumar et al. 2022; the DINOv2 recipe,
-# EXPERIMENTS row 30). Top lr unchanged (2e-5): one change
+# c17 = c19 (no pseudo-labels, 4 folds) + layer-wise lr decay 0.85 (audit, 6 Dec): fine-tuning moves the pretrained
+# low layers least, which keeps general features and helps out of distribution (Kumar et al. 2022; the DINOv2
+# recipe, EXPERIMENTS row 30). timm splits the ConvNeXt-T into 20 levels (the ViT-B into 13), so 0.75 would leave
+# the stem at 0.75^19 = 0.4% of the top rate; 0.85^19 = 4.6% matches the ViT recipe's 0.75^12 = 3%.
+# Top lr unchanged (2e-5): one change
 base: c19_nopseudo_4fold.yaml
-train: {layer_decay: 0.75}
+train: {layer_decay: 0.85}
