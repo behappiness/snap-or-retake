@@ -171,7 +171,9 @@ What the public board says about the folds, from 13 submissions whose OOF predic
   proxy: 0.0019); and its test predictions follow its pseudo-label teacher: correlation with the views11
   submission 0.995 on test, 0.978 out of fold. Hypothesis: the pseudo-labels (1628 test photographs, as
   many as the labelled ones) pin the student's test predictions to the teacher's, so gains on the
-  training pages barely reach the test. Test: c12 (no pseudo-labels), submitted.
+  training pages barely reach the test. Test: c12 (no pseudo-labels). **Out of fold (6 Dec): c12 is
+  better than c9**, 0.0959 vs 0.0987 (−0.0028, [−0.0057, +0.0001]; weighted −0.0069), slope 1.006 vs
+  1.102: the student had taken the teacher's shrinkage. The public upload tests the pinning part.
 - **Shrinkage.** c9's predictions are pulled to the mean (bias +0.19 below 0.2, −0.04 above 0.8); a
   linear map fitted on its OOF rows has slope 1.09-1.13 in every fold: OOF 0.0979 → 0.0971 (nested),
   public 0.12769 → **0.12233** (`configs/blends/c9_linear.yaml`, Kaggle 59452382). The README says why
@@ -193,7 +195,7 @@ from this session's files.
 
 | trick | check | finding | action |
 |---|---|---|---|
-| T54/T55 pseudo-labels | teacher per fold never saw the student's validation pages (`teacher_fold`) | correct. But the targets are the teacher's raw, shrunk predictions (views11 OOF slope 1.093), and students copy it: slope 1.047 → 1.106 (c6_proxy → c6_combo), 1.046 → 1.081 (rows 11 → 17). Distillation targets should be calibrated estimates | **fixed**: `pseudo/views11_cal`, the teacher's linear map fitted without the student's fold (`Blend.fit_all(exclude_fold)`); c15 |
+| T54/T55 pseudo-labels | teacher per fold never saw the student's validation pages (`teacher_fold`) | correct. But the targets are the teacher's raw, shrunk predictions (views11 OOF slope 1.093), and students copy it: slope 1.047 → 1.106 (c6_proxy → c6_combo), 1.046 → 1.081 (rows 11 → 17). Distillation targets should be calibrated estimates. And the teacher (views11, OOF 0.1031) is now weaker than the student | **fixed**: `pseudo/views11_cal`, the teacher's linear map fitted without the student's fold (`Blend.fit_all(exclude_fold)`); c15. c12 (none) beat c9 (raw) by 0.0028 OOF, slope 1.006: the recipe drops them (c19 confirms on 4 folds) |
 | T47 SWA | averages epochs 9-12 | **not SWA**: the cosine takes the lr to ~0 there, so the average is the last epoch (hence −0.0001). SWA averages at a constant or cyclic rate | **fixed**: `train.swa.lr` floors the cosine; c16 |
 | T61 calibration | fitted on 3-model OOF predictions, applied to 18-model test means | averaging more models compresses the test predictions by only 1.1% (sd 0.2109 vs 0.2087): the fitted slope transfers | none |
 | T74 v4 corners | ranker fitted on the hand marks of all training photographs, validation folds included | in-sample right 96.8% vs page-grouped CV 95.7% (mean IoU 0.977 vs 0.975): no material optimism in the rect view's OOF | none |
@@ -418,7 +420,7 @@ turns) on the rect view.
 | 49 | Seeds inside one config | `seeds: [42, 1, 2]` | built | – | n/a | `scripts/run.py`, `src/results.py`; every experiment |
 | 50 | Progressive resizing / init from a run | `train.init_from: <folder>` | built | – | | the same fold and seed's checkpoint; ViT position embeddings are resampled |
 | 51 | Inner hold-out epoch selection | `train.select: inner` | existing | – | | |
-| 52 | Train on all data | `--fold all` | existing | – | | 6 Dec: c9 on every photograph, seeds 7-9 (`logs/c9_all.sh`), for a submission; the out-of-fold version is the nested check `configs/combo/c9_drop*.yaml` (on folds 0 and 1: c9's fold model, trained on 5 folds, against the mean of five models trained on 4 of them) |
+| 52 | Train on all data | `--fold all` | existing | – | | 6 Dec: c12 (c9 without pseudo-labels; c9_all was swapped for it before it started) on every photograph, seeds 7-9 (`logs/c12_all.sh`), for a submission; the out-of-fold version is the nested check `configs/combo/c12_drop*.yaml` (on folds 0 and 1: c12's fold model, trained on 5 folds, against the mean of five models trained on 4 of them) |
 | 53 | Distil the ensemble into one network | `train.distill: {teacher, alpha}` | built | −0.0077, seed 42 only; leak test: clean +0.0082, leaky −0.0071 (3 seeds each) | **bad (leak)** | teacher: a folder, a csv or a blend yaml (OOF). An OOF teacher's prediction for a training photograph comes from a model that saw the student's validation fold. Leak test (5 Dec, `scripts/nested_teacher.py`): proxy teachers of equal strength (two folds each) that did not / did see the student's fold. Against the proxy (0.1167): clean 0.1249 (+0.0082, 95% [+0.0043, +0.0119]), leaky 0.1096 (−0.0071, [−0.0101, −0.0043]); leaky vs clean −0.0153 [−0.0186, −0.0117]. A clean teacher makes the student worse; the whole gain, and more, is the leak. T53_distill's −0.0077 is not a real gain |
 
 ## F. Test pixels and domain shift
@@ -426,7 +428,7 @@ turns) on the rect view.
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
 | 54 | Soft pseudo-labels, per-fold teachers | `train.pseudo`, `scripts/pseudo.py` | existing | −0.0039 (1.00) | + | row 17. ConvNeXt, 95% [−0.0066, −0.0012] |
-| 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | −0.0055, seed 42 only | + | `data/work/pseudo/views11` = the 0.12544 blend, per fold. ConvNeXt, accepted after seed 42; replaces T54. Teachers checked: all 11 members use the proxy's folds. On the 6-fold split each fold takes the 4-fold teacher that holds its group (`teacher_fold` in src/train.py). 6 Dec, hypothesis: these pseudo-labels pin the student's test predictions to the teacher's (c9 vs views11: correlation 0.995 on test, 0.978 out of fold), so OOF gains barely reach the test; c12 (c9 without them) tests it |
+| 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | −0.0055, seed 42 only | + | `data/work/pseudo/views11` = the 0.12544 blend, per fold. ConvNeXt, accepted after seed 42; replaces T54. Teachers checked: all 11 members use the proxy's folds. On the 6-fold split each fold takes the 4-fold teacher that holds its group (`teacher_fold` in src/train.py). 6 Dec, hypothesis: these pseudo-labels pin the student's test predictions to the teacher's (c9 vs views11: correlation 0.995 on test, 0.978 out of fold), so OOF gains barely reach the test; c12 (c9 without them) tests it. **c12 better out of fold: −0.0028 [−0.0057, +0.0001], weighted −0.0069, slope 1.102 → 1.006** (EXPERIMENTS C7): with the DINOv3 two-view student the views11 teacher hurts |
 | 56 | SSL continued pretraining on train + test pixels | – | left out | – | | left out for now (decision 2026-12-04): a DINO-style teacher/student loop, multi-crop and many GPU hours |
 | 57 | Find the "separately photographed" test pages | `scripts/test_shift.py [emb] --blend` | built | – | n/a | Test median p_test 0.99 against a train median of 0.01; 89% of test photos lie above the train p99. Photo-vs-rect disagreement is not higher on test (but test predictions are 4-fold means and therefore smoother). The kNN distance needs `scripts/embed.py` first |
 | 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}`; measured with `scripts/repredict.py` | built | +0.0000 (0.26) | 0 | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo. ConvNeXt |

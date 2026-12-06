@@ -104,11 +104,15 @@ over the three seeds, eval_ok rows); the seed-mean ensemble in brackets; Δ with
 | C4 | the page-aware background augmentation of row 43 on the photo view only (the rect view keeps none), hand-marked masks (`mask_final`) | T77: −0.0030 on the proxy; on DINOv2 it did nothing (rows 46-47) | `configs/combo/c9_bgaug.yaml` | 0.1002 | 0.1069 | 0.0823 | 0.0805 | 0.1017 | 0.1166 | **0.0987 (0.0979)** | yes, small (−0.0012, [−0.0025, +0.0001], P 0.97; every seed better: −0.0004, −0.0016, −0.0015). Fresh seeds 10-12 running (`c9_seeds2`) |
 | C5 | row C3 with the rect view at 200 dpi (2339 px, lossless npy) from the v4 corners | T06's −0.0023 was on the old corners | `configs/combo/c10_rect200.yaml` | 0.1042 | 0.1086 | 0.0805 | 0.0806 | 0.1030 | 0.1179 | 0.1001 (0.0993) | no (+0.0002, [−0.0003, +0.0008]: the size does not matter on v4 corners) |
 | C6 | row C4 + a linear map of its predictions fitted on its out-of-fold rows (T61), nested by fold | the predictions are shrunk to the mean (slope 1.09-1.13 in every fold) | `configs/blends/c9_linear.yaml` | | | | | | | 0.0971 (nested) | yes (−0.0008 OOF; public −0.0054: TRICKS.md "Test transfer") |
+| C7 | row C4 without the pseudo-labelled test photographs (T55 ablation) | the views11 teacher is weaker (OOF 0.1031) and shrunk (slope 1.093); students copy its shrinkage (c6_proxy 1.047 → c6_combo 1.106), and c9's test predictions follow it (correlation 0.995 on test, 0.978 out of fold) | `configs/combo/c12_nopseudo.yaml` | 0.0968 | 0.1070 | 0.0753 | 0.0797 | 0.0989 | 0.1128 | **0.0959 (0.0939)** | yes, replaces C4 (−0.0028 against C4, [−0.0057, +0.0001], P 0.97; weighted −0.0069, [−0.0110, −0.0032]; calibrated −0.0012, [−0.0042, +0.0018]). Every seed better (−0.0058, −0.0011, −0.0014: seed 7 carries most of it), 5 of 6 folds, none worse. Slope 1.006 (C4 1.102): the gain is on labels below 0.5 (mean error +0.113 → +0.067). The linear map no longer helps (0.0949 nested vs 0.0939). Confirmation on fresh seeds and split: c19 vs c9_4fold |
 
 c11 (C4 + C5) was stopped half way once C5 showed nothing. Two-model averages with C4 gain nothing out of
-fold (c8, c10, c7, views11: TRICKS.md). Running or queued (6 Dec): c12 = C4 without pseudo-labels; c9 on
-seeds 10-12; c9 trained on every photograph (T52); c13 / c14 = C4 on the DINOv3 ConvNeXt-S / ViT-B; the
-T52 nested check (`configs/combo/c9_drop*.yaml`).
+fold (c8, c10, c7, views11: TRICKS.md). After C7 (6 Dec, 20:30) the queue was rebased on no pseudo-labels:
+c19 = C7 on four folds (seeds 42, 1, 2) is the new reference; c9_4fold (C4 on four folds) confirms C7 and
+re-measures the 6-fold optimism; c13 / c14 (DINOv3 ConvNeXt-S / ViT-B), SWA, layer decay, label-shift
+weights and the photo-only ablation build on c19; c15 (calibrated pseudo-labels) on c9_4fold. c9 on seeds
+10-12 is running; T52 is now c12 trained on every photograph (`logs/c12_all.sh`) and its nested check
+(`configs/combo/c12_drop*.yaml`).
 
 **Hand-in note.** The signature counts improvements of the 4-fold OOF (top of this file). The C rows are
 on six folds, so the final model also needs one 4-fold run to join the chain above (open item).
