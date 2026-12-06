@@ -47,7 +47,7 @@ hurt.
   frozen worktree, so edits to the working copy never touch a running
   experiment. Since 6 Dec evening: `logs/queue4.txt`, worktree `../snap-run4`
   (with the audit fixes), one worker per GPU. The older queues are stopped and
-  their worktrees removed (`../snap-run3` once its last jobs end). A disk
+  their worktrees removed (`../snap-run3` on 6 Dec, 22:30). A disk
   guard (`logs/disk_guard_all.sh`) stops every queue under 0.8 GB free. A job started outside the queue (a test
   prediction, an all-data run) holds the GPU's lock (`flock -x
   logs/.gpu<N>.lock`, `logs/*.sh`), so it never shares a GPU with a heavy job.
