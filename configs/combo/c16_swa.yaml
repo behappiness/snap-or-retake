@@ -1,5 +1,5 @@
-# c16 = c9_4fold + SWA done as the method prescribes (audit, 6 Dec): the cosine floored at 0.25 of the lr, the
+# c16 = c19 (no pseudo-labels, 4 folds) + SWA done as the method prescribes (audit, 6 Dec): the cosine floored at 0.25 of the lr, the
 # weights of epochs 9-12 averaged at that constant rate (T47 averaged near lr 0: the last epoch, -0.0001).
 # Flat minima generalise better under shift (Izmailov et al. 2018; SWAD, Cha et al. 2021)
-base: c9_4fold.yaml
+base: c19_nopseudo_4fold.yaml
 train: {swa: {start: 0.75, lr: 0.25}}

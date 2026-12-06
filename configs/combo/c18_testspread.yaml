@@ -1,6 +1,6 @@
-# c18 = c9_4fold + label-shift importance weights (6 Dec): labelled rows drawn with the test labels' spread
+# c18 = c19 (no pseudo-labels, 4 folds) + label-shift importance weights (6 Dec): labelled rows drawn with the test labels' spread
 # (train.sampling.test_spread). The test labels are more spread out than the training ones (README);
 # weighting the training loss to the test's label distribution is the textbook fix for label shift.
 # Caveat: importance weights fade when a deep net fits its data (Byrd & Lipton 2019)
-base: c9_4fold.yaml
+base: c19_nopseudo_4fold.yaml
 train: {sampling: {test_spread: true}}

@@ -1,7 +1,0 @@
-# T52 nested check: c9 with fold 1 left out of training. On validation fold k, the mean of the
-# drop-fold models (each on 4 of the 5 training folds) against c9's model (all 5) is the
-# fold-ensemble vs all-data choice one level down. Seed 7, no checkpoints
-base: c9_bgaug.yaml
-seeds: [7]
-split: {drop_fold: 1}
-train: {save_checkpoint: false}

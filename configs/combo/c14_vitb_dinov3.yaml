@@ -1,7 +1,8 @@
-# c14 = c9 on the DINOv3 ViT-B/16 at 768 px (48 x 48 patches), with the DINOv2 ViT recipe that worked
-# (EXPERIMENTS row 30: top lr 5e-5, layer decay 0.75). Two changes: backbone and its learning rates.
-# A different family for the ensemble. Seed 7 first, staged against c9; checkpoints kept
-base: c9_bgaug.yaml
-seeds: [7]
+# c14 = c19 (no pseudo-labels, 4 folds) on the DINOv3 ViT-B/16 at 768 px (48 x 48 patches), with the
+# DINOv2 ViT recipe that worked (EXPERIMENTS row 30: top lr 5e-5, layer decay 0.75). Two changes: backbone
+# and its learning rates. A different family for the ensemble. Seed 42 first, staged against c19 (rebased
+# 6 Dec after c12: pseudo-labels hurt); checkpoints kept
+base: c19_nopseudo_4fold.yaml
+seeds: [42]
 model: {name: vit_base_patch16_dinov3.lvd1689m, timm_kwargs: {img_size: 768}, grad_checkpointing: true}
 train: {lr: 5.0e-5, layer_decay: 0.75}

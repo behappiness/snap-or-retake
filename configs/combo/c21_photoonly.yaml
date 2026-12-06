@@ -1,6 +1,6 @@
-# c21 = c9_4fold with the photo view only (ablation, 6 Dec): the rect view (T15) was confirmed on the
+# c21 = c19 (no pseudo-labels, 4 folds) with the photo view only (ablation, 6 Dec): the rect view (T15) was confirmed on the
 # ImageNet ConvNeXt; DINOv3 on the rect view alone gained nothing (T78). Two views cost twice the compute:
 # is the rect view still worth it on DINOv3? No checkpoints
-base: c9_4fold.yaml
+base: c19_nopseudo_4fold.yaml
 data: {views: null}
 train: {save_checkpoint: false}
