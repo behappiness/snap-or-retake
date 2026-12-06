@@ -188,6 +188,23 @@ What the public board says about the folds, from 13 submissions whose OOF predic
 - Two-model averages with c9 (c8, c10, c7, views11) gain nothing out of fold (best: 0.7 c9 + 0.3
   views11, −0.0003).
 
+## Hyperparameter sweep (from 6 Dec)
+
+The recipe's settings were inherited, not tuned for the DINOv3 ConvNeXt-T: its learning rate was tried at
+1e-4 (did not train) and 2e-5 (T36) only; epochs, stochastic depth and layer decay never. Successive halving
+on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yaml`, `models/combo/sweep/`):
+
+- **Stage 1:** seed 42 only (`run.py --seeds 42`, about 35 min each), paired with c19's seed 42: lr 1e-5
+  and 4e-5, 18 epochs, drop_path 0.2; layer decay 0.75 and SWA are c17 / c16.
+- **Noise:** c12's seeds differ by up to 0.004 (0.0934, 0.0973, 0.0969; sd 0.002), so one seed shows only
+  large effects. A setting goes to stage 2 if it is ≥ 0.002 better than c19's seed 42 on the plain or the
+  weighted RMSE and not worse on the calibrated one; the direction of a winner gets one more step (e.g.
+  lr 6e-5 after 4e-5).
+- **Stage 2:** seeds 1 and 2 in the same folder (rerun without `--seeds`); decided by compare.py's page
+  bootstrap on three seeds. Winners are combined and confirmed once more.
+- The other backbones (c14 ViT-B, c13 ConvNeXt-S) get their own lr sweep only if their first seed is within
+  about 0.005 of c19: their recipes are borrowed too (c14: the DINOv2 ViT's lr 5e-5, layer decay 0.75).
+
 ## Audit of the applied tricks (6 Dec)
 
 Each trick in or near the recipe, checked against how the method is meant to be used. Measurements are
