@@ -1,0 +1,7 @@
+# c23 = c19 (no pseudo-labels, 4 folds) + training-time flips (T60's other half, user 6 Dec): each photograph and its
+# rect view upside down half the time (train.rotate 180), with the mirror: all four flips equally often. A flip keeps
+# the label (the labeller turned the page upright first, lab 1); four-flip TTA gained -0.0017 on c12 although
+# top-bottom flips were never trained on. Saved predictions without TTA; the four-flip re-prediction follows
+# (logs/after_c23.sh)
+base: c19_nopseudo_4fold.yaml
+train: {rotate: "180"}
