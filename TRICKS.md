@@ -154,10 +154,16 @@ c7 and c8 (6 folds, seeds 7, 8, 9, each one change against the one before):
 | c7_rectv4 | c6_combo with the rect view from the v4 corners (T74), 1448 px | 0.1021 | −0.0046 vs c6 | [−0.0063, −0.0029] | 0.1011 |
 | c8_dinov3 | c7 on the DINOv3 ConvNeXt-T, lr 2e-5 (T36) | **0.0998** | −0.0023 vs c7 | [−0.0048, −0.0002] | 0.0990 |
 
-c8 is the best so far. It kept no checkpoints (disk), so the final candidate is
-retrained with them. Running: c9 = c8 + T77 on the photo view only
-(a view's own `bgaug: null` keeps the rect view as it was); c10 = c8 with the rect
-view at 200 dpi (2339 px, npy) from the v4 corners. Ablations after.
+| c9_bgaug | c8 + T77 on the photo view only (the rect view's own `bgaug: null`), hand-marked masks | **0.0987** | −0.0012 vs c8 | [−0.0025, +0.0001] | **0.0979** |
+| c10_rect200 | c8 with the rect view at 200 dpi (2339 px, npy) from the v4 corners | 0.1001 | +0.0002 vs c8 | [−0.0003, +0.0008] | 0.0993 |
+
+c9 vs c8 per seed: −0.0004, −0.0016, −0.0015; P 0.97, the interval just reaches 0, so
+"small +, not yet shown": c9_seeds2 (seeds 10-12) runs. c10: no effect, 200 dpi adds
+nothing on v4 corners (T06's −0.0023 was on the old ones); c11 (c9 + c10) stopped
+half way. Two-model averages of the seed ensembles against c9 alone: c9+c8 +0.0001,
+c9+c10 +0.0002, c9+c7 +0.0005, all within ±0.0018: these models are too alike to
+blend. c9 kept checkpoints: `submissions/c9_bgaug_6fold.csv` (18 fold models).
+Ablation running: c12 = c9 without pseudo-labels.
 
 ## Selection bias (Occam's razor)
 

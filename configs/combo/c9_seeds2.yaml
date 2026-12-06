@@ -1,0 +1,4 @@
+# c9 on fresh seeds: confirms the bgaug gain (c9 vs c8 -0.0012, 95% [-0.0025, +0.0001], all 3 seeds better)
+# on seeds that played no part in choosing it, and gives the final model six seeds. Checkpoints kept
+base: c9_bgaug.yaml
+seeds: [10, 11, 12]

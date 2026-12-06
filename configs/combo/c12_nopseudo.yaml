@@ -1,0 +1,3 @@
+# c12 = c9 without the pseudo-labelled test photographs (T55): ablation. No checkpoints
+base: c9_bgaug.yaml
+train: {pseudo: null, save_checkpoint: false}
