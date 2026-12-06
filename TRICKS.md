@@ -230,6 +230,40 @@ why "small +" results need the confirmation step below.
 | 25 | C-Mixup | `train.mixup: {p, alpha, sigma}` | built | +0.0025 (0.05) | bad | mixes photographs with similar labels. Mixing blends quality itself, so this is a likely label risk. ConvNeXt, 95% [−0.0004, +0.0053]: likely as feared: mixing blends the quality the label measures |
 | 26 | Blur / jitter / noise | `augment: blur \| jitter` | existing | – | **bad** (labs) | changes the very quality the label measures |
 
+### Augmentation sweep on SmallCNN (5 Dec)
+
+`configs/aug_small/`, each one change from `proxy_small` (mirror, shift 16 px, 12
+epochs; single 0.1960, seed sd 0.0033), 3 seeds x 4 folds; Δ single with the page
+bootstrap. Seeds are paired: a seed's Δ varies far less than its RMSE.
+
+| run | change | Δ | 95% |
+|---|---|---|---|
+| A01 | no augmentation | +0.0057 | [+0.0029, +0.0086] |
+| A02 | mirror only, no shift | +0.0041 | [+0.0024, +0.0057] |
+| A03 / A04 | shift 32 / 64 px | −0.0013 / +0.0005 | within noise |
+| A05 | 180° turns | +0.0009 | within noise |
+| A06 | bgaug as row 43 (hand-marked masks) | +0.0015 | [−0.0017, +0.0046] |
+| A07 | A06 without brightness | −0.0002 | within noise |
+| A08 | A06, mask grown 5% | +0.0018 | within noise |
+| A09 | A06, background edit only | +0.0024 | [−0.0004, +0.0051] |
+| A10 | A06, turn and move only (background as photographed) | **−0.0036** | [−0.0063, −0.0009] |
+| A11 | A06 + perspective | +0.0007 | within noise |
+| A12 | A06 on the first-round masks (40% uncertain: no edit) | −0.0025 | [−0.0052, +0.0000] |
+| A13 | A06 stronger | +0.0040 | [+0.0002, +0.0076] |
+| E01 | 20 epochs | **−0.0062** | [−0.0088, −0.0036] |
+
+The shift matters, its size does not; editing the background tends to hurt the
+small network and moving the page helps (A09 vs A10; A12 edits fewer photographs
+than A06). A10, the best of 13, on fresh data (F01 vs F00, 6 folds, seeds 7-9):
+−0.0018, 95% [−0.0040, +0.0004], P 0.94: half the sweep's estimate, the winner's
+curse; ConvNeXt (T76) decides. E01: the SmallCNN is under-trained at 12 epochs (the
+ConvNeXt was not: EXPERIMENTS row 44).
+
+Rect view (v4 corners, 3% margin; reference R00 = mirror, shift 16, 180° turns,
+single 0.1753, −0.0207 against the photo view): R04 without mirror and shift
+**−0.0034** [−0.0059, −0.0007], all seeds better; R01 without the turns −0.0015,
+R02 / R03 shift 0 / 32 within noise. R04 on fresh data: F03 vs F02; on ConvNeXt: T79.
+
 ## C. Targets and losses
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
