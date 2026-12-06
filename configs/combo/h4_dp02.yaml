@@ -1,0 +1,4 @@
+# Hyperparameter sweep, stage 1 (6 Dec): c19 with stochastic depth 0.2 (0.1 now): more regularisation for
+# 60 pages. Seed 42 first (--seeds 42) against c19's seed 42; promoted to 3 seeds if clearly better
+base: c19_nopseudo_4fold.yaml
+model: {drop_path: 0.2}

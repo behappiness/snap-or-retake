@@ -1,0 +1,4 @@
+# Hyperparameter sweep, stage 1 (6 Dec): c19 trained 18 epochs instead of 12 (same cosine, stretched). Without
+# pseudo-labels an epoch is half the photographs it was. Seed 42 first (--seeds 42) against c19's seed 42
+base: c19_nopseudo_4fold.yaml
+train: {epochs: 18}

@@ -1,0 +1,4 @@
+# Hyperparameter sweep, stage 1 (6 Dec): c19 at lr 1e-5. The DINOv3 ConvNeXt-T was tried only at 1e-4 (did not
+# train) and 2e-5 (T36). Seed 42 first (--seeds 42) against c19's seed 42; promoted to 3 seeds if clearly better
+base: c19_nopseudo_4fold.yaml
+train: {lr: 1.0e-5}
