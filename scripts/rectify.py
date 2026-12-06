@@ -27,7 +27,13 @@ model sees the camera's own pixels. --margin m (warp) maps the corners to
 a rectangle m of each side inside the border instead of onto it, so the
 paper's edges (and a tear or fold there) show, the page m smaller for
 every photograph alike. --format npy (T6, lossless; read
-faster than a large JPEG) instead of jpg.
+faster than a large JPEG) instead of jpg. --min-p p (--corners sam, T74b): when
+the ranker's confidence in the chosen mask (the `p` column of the mask
+round's <split>_512.csv) is below p, the whole photograph is warped, as
+for a page that fills the frame: an unsure pick is often a floor tile or
+a hand (59 of 1841 training picks miss the hand-marked page; page-grouped,
+p < 0.5 holds 41 of the 80 wrong picks and 21 of the 1761 right ones), and
+the whole photograph at least shows the page.
 
 Writes <out>/<split>_<height>/<image_id>.<format> (grey; jpg quality 95) and
 <out>/<split>_<height>.csv with the corners, the page's share of the frame
@@ -171,6 +177,8 @@ def main() -> None:
     ap.add_argument("--masks", type=Path, default=Path("data/work/mask_sam"), help="--corners sam: the mask round")
     ap.add_argument("--use-uncertain", action="store_true",
                     help="--corners sam: use uncertain masks too, instead of falling back to Otsu")
+    ap.add_argument("--min-p", type=float, default=0.0,
+                    help="--corners sam: below this ranker confidence, the whole photograph (0: never)")
     ap.add_argument("--margin", type=float, default=0.0,
                     help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
@@ -181,10 +189,14 @@ def main() -> None:
             ids = ids.sample(a.sheet, random_state=0)
         dst = a.out / f"{split}_{a.height}"
         dst.mkdir(parents=True, exist_ok=True)
+        conf = pd.read_csv(a.masks / f"{split}_512.csv").set_index("image_id")["p"] if a.min_p > 0 else None
 
-        def one(i):
+        def one(i, split=split, dst=dst, conf=conf):
             grey = cv2.imread(str(raw / split / f"{i}.jpg"), cv2.IMREAD_GRAYSCALE)
-            if a.corners == "sam":
+            if a.corners == "sam" and conf is not None and conf[i] < a.min_p:
+                h, w = grey.shape
+                quad, method, share = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32), "lowp_frame", 1.0
+            elif a.corners == "sam":
                 quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png", a.use_uncertain)
             else:
                 quad, method, share = find_page(grey)

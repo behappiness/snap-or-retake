@@ -1,0 +1,7 @@
+# c24 = c19 (no pseudo-labels, 4 folds) with the rect view built with rectify.py --min-p 0.5 (T74b, 6 Dec): where the
+# ranker is unsure of its page pick (p < 0.5), the rect view is the whole photograph instead of a warped floor tile,
+# hand or background corner. 59 of 1841 training picks miss the hand-marked page, and c19 errs more there (RMSE 0.1331
+# at IoU < 0.5 vs 0.0970 at >= 0.95). Ceiling about -0.0009 overall: judge it also on the photographs it changes
+base: c19_nopseudo_4fold.yaml
+data:
+  views: [{}, {work: data/work/rect_v4_p05, cache_size: 1448, page_mask: full, bgaug: null}]
