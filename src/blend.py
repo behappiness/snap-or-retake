@@ -148,9 +148,13 @@ class Blend:
             out[te] = cal(combine(self.method, Xa[te], w, Xa[tr]))
         return pd.DataFrame({"usability": y, "eval_ok": ok.astype(int), "fold": fold, "pred": out}, index=X.index)
 
-    def fit_all(self):
+    def fit_all(self, exclude_fold: int | None = None):
+        """Weights and calibration on the out-of-fold rows; without `exclude_fold`'s rows when given
+        (the pseudo-labels of a student validated on that fold must not be fitted on its labels)."""
         rows, X = self.table()
         y, ok = rows["usability"].to_numpy(), rows["eval_ok"].to_numpy() == 1
+        if exclude_fold is not None:
+            ok &= rows["fold"].to_numpy() != exclude_fold
         self.names = list(X.columns)
         self.ref = X.to_numpy()[ok]
         self.w = weights_for(self.method, self.ref, y[ok], self.names, self.c)

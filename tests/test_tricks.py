@@ -198,3 +198,12 @@ def test_a_view_can_turn_bgaug_off():
     cfg["data"]["views"] = [{}, {"work": "data/work/rect_v4_m0", "cache_size": 1448, "page_mask": "full", "bgaug": None}]
     ds = make_dataset(cfg, ["data/work/reference/train_1024/x.jpg"], [0.5], augment=True)
     assert ds.parts[0].page_aug is not None and ds.parts[1].page_aug is None
+
+
+def test_swa_lr_floors_the_cosine_after_warmup():
+    """T47 swa.lr: from the end of the warm-up the factor never drops below the floor; without it, the old cosine."""
+    from src.optim import lr_at
+    total, warm, floor = 1000, 0.1, 0.25
+    assert lr_at(0, total, warm, floor) == lr_at(0, total, warm) < floor       # the warm-up is untouched
+    assert lr_at(999, total, warm, floor) == floor > lr_at(999, total, warm)   # the end is held at the floor
+    assert lr_at(500, total, warm, floor) == lr_at(500, total, warm) > floor   # mid-training follows the cosine

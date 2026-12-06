@@ -1,0 +1,5 @@
+# c15 = c9_4fold with calibrated pseudo-labels (audit, 6 Dec): the views11 teacher is shrunk to the mean
+# (OOF slope 1.09) and students copy it (slope 1.047 -> 1.106 with pseudo-labels, c6_proxy -> c6_combo);
+# distillation targets should be calibrated estimates. Teacher + linear map fitted without the fold's rows
+base: c9_4fold.yaml
+train: {pseudo: {dir: data/work/pseudo/views11_cal}}

@@ -1,0 +1,11 @@
+# The views11 teacher with T61 linear calibration: its predictions are shrunk to the mean (OOF slope 1.09),
+# and students copy that shrinkage (slope: c6_proxy 1.047 -> c6_combo 1.106 with these pseudo-labels).
+# For pseudo-labels: scripts/pseudo.py --blend fits the map for fold k without fold k's rows
+groups:
+  photo: [models/n_dinov2_b_644_pseudo, models/d_dinov2_ld, models/d_dinov2_b_868,
+          models/d_dinov2_l_644, models/d_dinov2_b_868_ld, models/d_dinov2_ld_rgbj]
+  rect:  [models/d_dinov2_ld_rect644, models/d_dinov2_ld_rect, models/d_dinov2_ld_rect1092,
+          models/d_dinov2_ld_rect_s1, models/d_dinov2_ld_rect1092_s1]
+method: fixed
+weights: {photo: 0.5, rect: 0.5}
+calibrate: linear

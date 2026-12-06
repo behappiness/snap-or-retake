@@ -6,19 +6,21 @@ import math
 import torch
 
 
-def lr_at(step: int, total: int, warmup: float) -> float:
-    """Linear warm-up, then a cosine down to zero; a factor on the base learning rate.
+def lr_at(step: int, total: int, warmup: float, floor: float = 0.0) -> float:
+    """Linear warm-up, then a cosine down to zero (or to `floor`); a factor on the base learning rate.
 
     `step` counts optimiser steps (batches), not epochs. The first `warmup`
     fraction of them ramps the factor from almost 0 to 1, so that the first,
     still random updates cannot throw the network far off; the rest follows
     half a cosine from 1 to 0, so that the last epoch makes only small changes
     and the final weights are a settled point rather than a random one.
+    `floor` (T47 swa.lr) holds the cosine at that factor once it gets there,
+    so the epochs SWA averages train at a constant rate (Izmailov et al. 2018).
     """
     w = max(1, int(total * warmup))
     if step < w:
         return (step + 1) / w
-    return 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w)))
+    return max(0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w))), floor)
 
 
 def param_groups(model: torch.nn.Module, weight_decay: float, lr: float | None = None,

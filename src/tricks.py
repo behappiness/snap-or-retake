@@ -177,7 +177,7 @@ class SWA:
     """
 
     def __init__(self, c: dict, epochs: int):
-        c = check(dict(c), {"start"}, "train.swa")
+        c = check(dict(c), {"start", "lr"}, "train.swa")
         self.first = max(1, int(np.ceil(float(c.get("start", 0.75)) * epochs)))
         self.avg, self.n = None, 0
 

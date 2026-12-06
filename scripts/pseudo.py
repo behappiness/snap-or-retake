@@ -38,9 +38,10 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     if a.blend:
         from src.blend import Blend
-        b = Blend.from_yaml(a.blend).fit_all()
+        b = Blend.from_yaml(a.blend)
         for col, name in [(f"fold{k}", f"fold{k}") for k in range(4)] + [("mean", "all")]:
-            p = b.test(col)
+            b.fit_all(exclude_fold=int(col[4:]) if col.startswith("fold") else None)   # fitted weights and
+            p = b.test(col)                                       # calibration never see the student's fold
             p.reset_index().to_csv(a.out / f"{name}.csv", index=False)
             print(f"{name}: mean {p.mean():.4f}")
         print(f"-> {a.out}")

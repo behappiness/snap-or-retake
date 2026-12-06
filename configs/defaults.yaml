@@ -89,7 +89,7 @@ train:
   sampling: null             # T33/T34 {eval_ok0: 1.0, label_power: 0.0, adv_power: 0.0, adv_file: data/work/adv.csv}  all three MEASURED WORSE; T72 {page_power: 1.0}: every page drawn equally often  MEASURED WORSE
   page_pairs: null           # T73 {pairs: 4, weight: 1.0}: each batch opens with same-page pairs; their predicted label difference is learned  MEASURED WORSE
   ema: 0.0
-  swa: null                  # T47 {start: 0.75}: average the weights of every epoch from this share of training on
+  swa: null                  # T47 {start: 0.75, lr: 0.25}: average the weights of every epoch from this share of training on; lr floors the cosine (a factor), so the averaged epochs train at a constant rate (no lr: the 5 Dec form, an average near lr 0)
   sam: null                  # T48 {rho: 0.05, adaptive: false}: sharpness-aware minimisation  MEASURED WORSE
   init_from: null            # T50 a model folder: start each fold/seed from its checkpoint (progressive resizing)
   distill: null              # T53 {teacher: <oof csv or blend yaml; {fold} = the student's fold>, alpha: 0.5}: train targets mixed with a teacher's OOF  LEAKS (T53 leak test): off

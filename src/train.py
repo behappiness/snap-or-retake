@@ -309,7 +309,8 @@ def main() -> None:
                 Muon(mu, lr=float(t.get("muon_lr", 0.02)), weight_decay=float(t.get("muon_wd", 0.0)))]
     else:
         opts = [torch.optim.AdamW(groups, lr=t["lr"])]
-    scheds = [torch.optim.lr_scheduler.LambdaLR(o, lambda s: lr_at(s, total, t["warmup"])) for o in opts]
+    floor = float((t.get("swa") or {}).get("lr", 0.0))     # T47: SWA's constant rate (src/optim.py)
+    scheds = [torch.optim.lr_scheduler.LambdaLR(o, lambda s: lr_at(s, total, t["warmup"], floor)) for o in opts]
 
     class _All:
         """Several optimisers (and their schedules) stepped as one."""
