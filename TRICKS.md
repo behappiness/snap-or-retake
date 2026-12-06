@@ -262,7 +262,9 @@ ConvNeXt was not: EXPERIMENTS row 44).
 Rect view (v4 corners, 3% margin; reference R00 = mirror, shift 16, 180° turns,
 single 0.1753, −0.0207 against the photo view): R04 without mirror and shift
 **−0.0034** [−0.0059, −0.0007], all seeds better; R01 without the turns −0.0015,
-R02 / R03 shift 0 / 32 within noise. R04 on fresh data: F03 vs F02; on ConvNeXt: T79.
+R02 / R03 shift 0 / 32 within noise. R04 on fresh data (F03 vs F02, 6 folds, seeds 7-9): −0.0032, 95% [−0.0054, −0.0011], P 1.00: it holds. Hypothesis: the rectified page already sits where the labeller's page sat, so moving or mirroring it only adds variation the label never had. ConvNeXt: T79.
+
+E02 (A06 at 20 epochs) vs E01 (20 epochs): +0.0012 [−0.0020, +0.0046]: the background augmentation does not need longer training on SmallCNN.
 
 ## C. Targets and losses
 
