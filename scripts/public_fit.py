@@ -20,9 +20,10 @@ EXPERIMENTS.md leaderboard checks), twice:
             transfer"), which plain OOF missed.
 
 The weighted fit is the prediction; the plain one is printed beside it.
-OOF on the 6-fold split is about 0.0019 more optimistic than on the
-4-fold one (c6_proxy vs proxy), so 6-fold OOF gets that added before the
-fit. A miss beyond the fit's residual sd is a finding to explain. The
+OOF on the 6-fold split is more optimistic than on the 4-fold one:
+0.0048 for the current setup (c12 vs c19, single-run, page bootstrap
+[+0.0017, +0.0082]; the seeds differ too), 0.0019 on the old proxy
+(c6_proxy vs proxy). 6-fold OOF gets 0.0048 added before the fit. A miss beyond the fit's residual sd is a finding to explain. The
 public board is about 16 test pages: it tests hypotheses, it does not
 rank close models.
 """
@@ -41,7 +42,7 @@ from src.blend import Blend  # noqa: E402
 from src.results import folds_of, test_weights  # noqa: E402
 
 LEDGER = Path("reports/submissions.csv")
-SIX_FOLD = 0.0019                           # 6-fold OOF optimism against 4-fold (c6_proxy vs proxy)
+SIX_FOLD = 0.0048                           # 6-fold OOF optimism against 4-fold (c12 vs c19, 6 Dec)
 
 
 def oof_scores(source: str) -> tuple[float, float, int]:

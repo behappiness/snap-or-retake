@@ -175,7 +175,11 @@ What the public board says about the folds, from 13 submissions whose OOF predic
   better than c9**, 0.0959 vs 0.0987 (−0.0028, [−0.0057, +0.0001]; weighted −0.0069), slope 1.006 vs
   1.102: the student had taken the teacher's shrinkage. **Public: 0.11053** (c9 0.12769; predicted
   0.1197 ± 0.0020, a miss of −0.0092): the pinning hypothesis holds. The OOF→public fit was learned on
-  pinned models and underrates unpinned ones; c19 and c12_all add unpinned points. c12's nested linear map
+  pinned models and underrates unpinned ones; c19 and c12_all add unpinned points. **c19** (c12's config on
+  4 folds, seeds 42/1/2; OOF 0.0982 ensemble, 0.1007 single) public **0.11222**, predicted 0.1187 ± 0.0035:
+  again −0.0065, so the underrating of unpinned models is systematic, not c12's luck. c19 vs c12 out of
+  fold: +0.0048 [+0.0017, +0.0082] (single), the 4-fold split's pessimism for this setup (2.5x the
+  proxy's 0.0019; `public_fit.SIX_FOLD` now 0.0048). Public: c19 0.0017 behind c12, inside the board's noise. c12's nested linear map
   is near the identity (largest change 0.005), so its upload would test nothing: not uploaded.
 - **Shrinkage.** c9's predictions are pulled to the mean (bias +0.19 below 0.2, −0.04 above 0.8); a
   linear map fitted on its OOF rows has slope 1.09-1.13 in every fold: OOF 0.0979 → 0.0971 (nested),
@@ -209,6 +213,7 @@ Read in the code and checked on the data; what was wrong is fixed and committed.
 | schedule, decay | the step count divides by `accum` (c13); norms and biases get no weight decay; SWA re-estimates BatchNorm on training photographs |
 | test-spread weights | 6.03 comes from the README's constant scores (staff-published, CV 0.230 / public 0.280), not from our uploads; used to weight OOF and, in c18, the training loss |
 | selection | the sweep picks among ~8 settings on the same 60 pages: a winner gets fresh seeds, and the public board (a few uploads) is the outside check. The OOF->public fit was learned mostly on pinned uploads: its predictions for unpinned models are too pessimistic (c12: −0.0092) until c19 and c12_all add points |
+| **third audit (22:00-22:40)** | new configs (c13, c14, c17, c22) built and run on one real two-view photograph (CPU); lr groups as intended (ViT 1.6e-6 to 5e-5, head at the top rate). c22 is row 30's DINOv2 recipe plus the two views and bgaug, without pseudo-labels. Caches complete and not stale (no prebuilt letterbox tables exist). The 47 eval_ok = 0 photographs (long side 1024) have no test counterpart (every test photograph is 2048 px). `test_preds` now refuses a fold whose checkpoints are not the OOF's seeds. ruff over all scripts: 20 old findings, the loop closures in rectify/page_mask/build_tables run inside their own iteration (not bugs). **Staged thresholds re-checked:** c19's seed sd is 0.0038, so stage 2 of the sweep and backbones rejects at ≥ 0.008 (was 0.004 / ≥ 0.002 promote) |
 
 ## Hyperparameter sweep (from 6 Dec)
 
@@ -218,12 +223,14 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
 
 - **Stage 1:** seed 42 only (`run.py --seeds 42`, about 35 min each), paired with c19's seed 42: lr 1e-5
   and 4e-5, 18 epochs, drop_path 0.2; layer decay 0.75 and SWA are c17 / c16.
-- **Noise:** c12's seeds differ by up to 0.004 (0.0934, 0.0973, 0.0969; sd 0.002), so one seed shows only
-  large effects. A setting goes to stage 2 if it is ≥ 0.002 better than c19's seed 42 on the plain or the
-  weighted RMSE and not worse on the calibrated one; the direction of a winner gets one more step (e.g.
-  lr 6e-5 after 4e-5).
-- **Stage 2:** seeds 1 and 2 in the same folder (rerun without `--seeds`); decided by compare.py's page
-  bootstrap on three seeds. Winners are combined and confirmed once more.
+- **Noise:** c12's seeds differ by up to 0.004 (0.0934, 0.0973, 0.0969; sd 0.002); c19's by up to 0.007
+  (42: 0.0975, 1: 0.0997, 2: 0.1048; sd 0.0038, seed 2 lost on fold 2). One seed shows only large effects,
+  and c19's seed 42 is its best, so stage 1 only removes failures (fold 0 ≥ 0.015 worse); every setting
+  that survives goes to stage 2 (revised 22:40, after c19; the first rule promoted at ≥ 0.002 better, inside
+  the noise). The direction of a winner gets one more step (e.g. lr 6e-5 after 4e-5).
+- **Stage 2:** seeds 1 and 2 in the same folder (rerun without `--seeds`; queued after c21), stopped after
+  seed 42 only if it is ≥ 0.008 worse than c19's (about 1.5 sd of a seed difference); decided by compare.py's
+  page bootstrap on three seeds paired with c19's. Winners are combined and confirmed once more.
 - The other backbones (c14 ViT-B, c13 ConvNeXt-S) get their own lr sweep only if their first seed is within
   about 0.005 of c19: their recipes are borrowed too (c14: the DINOv2 ViT's lr 5e-5, layer decay 0.75).
 
