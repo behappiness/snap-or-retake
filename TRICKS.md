@@ -173,7 +173,10 @@ What the public board says about the folds, from 13 submissions whose OOF predic
   many as the labelled ones) pin the student's test predictions to the teacher's, so gains on the
   training pages barely reach the test. Test: c12 (no pseudo-labels). **Out of fold (6 Dec): c12 is
   better than c9**, 0.0959 vs 0.0987 (−0.0028, [−0.0057, +0.0001]; weighted −0.0069), slope 1.006 vs
-  1.102: the student had taken the teacher's shrinkage. The public upload tests the pinning part.
+  1.102: the student had taken the teacher's shrinkage. **Public: 0.11053** (c9 0.12769; predicted
+  0.1197 ± 0.0020, a miss of −0.0092): the pinning hypothesis holds. The OOF→public fit was learned on
+  pinned models and underrates unpinned ones; c19 and c12_all add unpinned points. c12's nested linear map
+  is near the identity (largest change 0.005), so its upload would test nothing: not uploaded.
 - **Shrinkage.** c9's predictions are pulled to the mean (bias +0.19 below 0.2, −0.04 above 0.8); a
   linear map fitted on its OOF rows has slope 1.09-1.13 in every fold: OOF 0.0979 → 0.0971 (nested),
   public 0.12769 → **0.12233** (`configs/blends/c9_linear.yaml`, Kaggle 59452382). The README says why
