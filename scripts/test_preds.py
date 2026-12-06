@@ -2,7 +2,7 @@
 
     python scripts/test_preds.py models/a models/b ... [--tta] [--out data/work/testpreds]
 
-Writes <out>/<folder name>.csv with image_id, fold0..fold3 (each the mean
+Writes <out>/<folder name>.csv with image_id, fold0..fold<k-1> (each the mean
 over that fold's seeds, T49) and mean (the submission of that folder alone).
 TTA: --tta forces the mirror; otherwise each checkpoint's predict.tta (T60).
 A folder already written is skipped, so blends of any subset of models need no new inference
@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader
 from src.data import cache_path, make_dataset, test_table
 from src.evaluate import predict, tta_of
 from src.model import load_checkpoint
-from src.results import checkpoints
+from src.results import checkpoints, folds_of
 
 
 def main() -> None:
@@ -34,8 +34,8 @@ def main() -> None:
         if dst.exists():
             print(f"{dst} exists, skipped")
             continue
-        sub = None
-        for k in range(4):
+        sub, n = None, folds_of(folder)
+        for k in range(n):
             per_seed = []
             for ck in checkpoints(folder, k):
                 model, cfg = load_checkpoint(ck)
@@ -45,7 +45,7 @@ def main() -> None:
                                 batch_size=16, num_workers=4)
                 per_seed.append(predict(model, dl, cfg["train"]["amp"], tta=tta_of(cfg, a.tta), cfg=cfg))
             sub[f"fold{k}"] = np.mean(per_seed, axis=0)
-        sub["mean"] = sub[[f"fold{k}" for k in range(4)]].mean(axis=1)
+        sub["mean"] = sub[[f"fold{k}" for k in range(n)]].mean(axis=1)
         sub.to_csv(dst, index=False)
         print(f"{folder}: test mean {sub['mean'].mean():.4f} -> {dst}", flush=True)
 
