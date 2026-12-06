@@ -1,0 +1,4 @@
+# c19 = c9_4fold without pseudo-labels: settles the pseudo-label question on the same split as c15
+# (calibrated pseudo-labels): none vs raw (c9_4fold) vs calibrated (c15). Checkpoints kept for an upload
+base: c9_4fold.yaml
+train: {pseudo: null}
