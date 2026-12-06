@@ -189,3 +189,12 @@ def test_page_batches_open_with_same_page_pairs():
     y = torch.tensor([0.9, 0.5, 0.3, 0.3, 0.7, 0.2, 0.0, 0.0])
     assert float(page_pair_loss(y + 0.1, y, 3)) == pytest.approx(0.0, abs=1e-7)   # a shift costs nothing
     assert float(page_pair_loss(torch.full_like(y, 0.5), y, 3)) > 0
+
+
+def test_a_view_can_turn_bgaug_off():
+    from src.data import make_dataset
+    cfg = load_config("configs/proxy.yaml")
+    cfg["train"]["bgaug"] = {"background": {"p": 0.7}}
+    cfg["data"]["views"] = [{}, {"work": "data/work/rect_v4_m0", "cache_size": 1448, "page_mask": "full", "bgaug": None}]
+    ds = make_dataset(cfg, ["data/work/reference/train_1024/x.jpg"], [0.5], augment=True)
+    assert ds.parts[0].page_aug is not None and ds.parts[1].page_aug is None

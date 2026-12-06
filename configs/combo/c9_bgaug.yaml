@@ -1,0 +1,10 @@
+# c9 vs c8_dinov3: the page-aware augmentation on the photo view (T77: -0.0030 on the ConvNeXt proxy;
+# EXPERIMENTS row 43: -0.0034), hand-marked masks; the rect view, all page, keeps none (a view's own bgaug).
+# Checkpoints kept, for test predictions
+base: c8_dinov3.yaml
+data:
+  mask_dir: mask_final
+  views: [{}, {work: data/work/rect_v4_m0, cache_size: 1448, page_mask: full, bgaug: null}]
+train:
+  bgaug: {background: {p: 0.7}, place: {rotate_p: 0.5, move_p: 0.2}, brightness: {p: 1.0, factor: [0.9, 1.1]}}
+  save_checkpoint: true

@@ -1,0 +1,5 @@
+# c10 vs c8_dinov3: the rect view at 200 dpi (2339 px, lossless npy; T06: -0.0023 against 1448 px on the old
+# corners) from the v4 corners. Checkpoints kept, for test predictions
+base: c8_dinov3.yaml
+data: {views: [{}, {work: data/work/rect200_v4, cache_size: 2339, cache_format: npy, page_mask: full}]}
+train: {save_checkpoint: true}

@@ -564,7 +564,8 @@ def _photos(cfg: dict, paths, targets, augment: bool, side) -> Photos:
                   max_shift=t.get("max_shift", 0), channels=d.get("channels", 1),
                   mode=d.get("input", "plain"), jitter=t.get("colour_jitter"), kind=t.get("augment", "safe"),
                   rotate=str(t.get("rotate", "none")), damage=t.get("damage"),
-                  bgaug=t.get("bgaug"), page_mask=d.get("page_mask", "sam"),
+                  bgaug=d["bgaug"] if "bgaug" in d else t.get("bgaug"),     # a view may set its own (data.views)
+                  page_mask=d.get("page_mask", "sam"),
                   use_uncertain=d.get("use_uncertain_masks", False), mask_dir=d.get("mask_dir", "mask_sam"),
                   extra_channels=d.get("extra_channels") or (), mask_background=d.get("mask_background"),
                   side=side)
