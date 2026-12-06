@@ -40,17 +40,21 @@ hurt.
   python scripts/compare.py models/tricks/proxy models/tricks/T47_swa
   ```
 - **Seeds.** Every run uses seeds 42, 1 and 2 by default (`seeds:` in
-  [configs/defaults.yaml](configs/defaults.yaml); T49).
-- **Queue.** `logs/queue.txt` is worked through by `scripts/lane.sh`
-  workers (two per GPU, detached with `setsid`, so they outlive the agent's
-  session). They run from the frozen worktree `../snap-run`, so edits to the
-  working copy never touch a running experiment.
+  [configs/defaults.yaml](configs/defaults.yaml); T49); the 6-fold
+  combination runs (`configs/combo/`) use the fresh seeds 7, 8, 9.
+- **Queue.** A queue file is worked through by `scripts/lane.sh` workers
+  (detached with `setsid`, so they outlive the agent's session), from a
+  frozen worktree, so edits to the working copy never touch a running
+  experiment. Since 6 Dec: `logs/queue3.txt`, worktree `../snap-run3`, one
+  worker per GPU (`logs/queue.txt` / `../snap-run` and `logs/queue2.txt` /
+  `../snap-run2` are retired). A job started outside the queue (a test
+  prediction, an all-data run) holds the GPU's lock (`flock -x
+  logs/.gpu<N>.lock`, `logs/*.sh`), so it never shares a GPU with a heavy job.
   - Line kinds: `light` jobs share a GPU; `heavy` jobs (ConvNeXt) get it
     alone; `barrier` waits for all running jobs; a `cmd` line's output
     becomes new queue lines.
-  - The workers keep waiting for new lines until `logs/queue.txt.stop`
-    exists; `logs/queue.txt.log` records every finished line with its exit
-    code.
+  - The workers keep waiting for new lines until `<queue>.stop` exists;
+    `<queue>.log` records every finished line with its exit code.
   - The screen ends with `scripts/promote.py`, which queues the ConvNeXt
     confirmations of the survivors (rule: dropped only if rejected or ≥ 0.005
     worse), best first.
@@ -134,7 +138,7 @@ screen is a filter for broken or clearly harmful tricks, not a ranking, and
 its drop rule (≥ 0.005 worse) may have dropped tricks that would help
 ConvNeXt (T31, T32, T34). Not rerun: their mechanisms gave no reason to.
 
-## Combination confirmed (5 Dec)
+## Combination confirmed (5 Dec) and the chain after it
 
 `configs/combo/c6_combo.yaml` (T15 two streams with the rectified page as
 the second view, its corners from SAM (T03) at 200 dpi (T06), and T55
@@ -147,22 +151,11 @@ their separate gains there (T15 −0.0050, T03 −0.0025, T06 −0.0023, T55
 −0.0055) is −0.0153, so they overlap, as expected for three that all
 change the page view.
 
-c7 and c8 (6 folds, seeds 7, 8, 9, each one change against the one before):
-
-| run | change | single | Δ | 95% | ensemble |
-|---|---|---|---|---|---|
-| c7_rectv4 | c6_combo with the rect view from the v4 corners (T74), 1448 px | 0.1021 | −0.0046 vs c6 | [−0.0063, −0.0029] | 0.1011 |
-| c8_dinov3 | c7 on the DINOv3 ConvNeXt-T, lr 2e-5 (T36) | **0.0998** | −0.0023 vs c7 | [−0.0048, −0.0002] | 0.0990 |
-| c9_bgaug | c8 + T77 on the photo view only (the rect view's own `bgaug: null`), hand-marked masks | **0.0987** | −0.0012 vs c8 | [−0.0025, +0.0001] | **0.0979** |
-| c10_rect200 | c8 with the rect view at 200 dpi (2339 px, npy) from the v4 corners | 0.1001 | +0.0002 vs c8 | [−0.0003, +0.0008] | 0.0993 |
-
-c9 vs c8 per seed: −0.0004, −0.0016, −0.0015; P 0.97, the interval just reaches 0, so
-"small +, not yet shown": c9_seeds2 (seeds 10-12) runs. c10: no effect, 200 dpi adds
-nothing on v4 corners (T06's −0.0023 was on the old ones); c11 (c9 + c10) stopped
-half way. Two-model averages of the seed ensembles against c9 alone: c9+c8 +0.0001,
-c9+c10 +0.0002, c9+c7 +0.0005, all within ±0.0018: these models are too alike to
-blend. c9 kept checkpoints: `submissions/c9_bgaug_6fold.csv` (18 fold models).
-Ablation running: c12 = c9 without pseudo-labels.
+The chain that followed (c7 v4 corners, c8 DINOv3, c9 bgaug on the photo view, c10 200 dpi, c9 with
+a linear calibration) is EXPERIMENTS.md rows C0-C6, with per-fold scores; this file keeps the per-trick
+verdicts. In short: v4 corners −0.0046, DINOv3 −0.0023, bgaug on the photo view −0.0012 (small, every
+seed; fresh seeds running), 200 dpi on v4 corners +0.0002 (no effect), and two-model averages of these
+alike models gain nothing.
 
 ## Test transfer (6 Dec)
 
@@ -261,7 +254,7 @@ why "small +" results need the confirmation step below.
 | 18 | Page-aware background edit | `train.bgaug` | existing | – | | ConvNeXt yes, DINOv2 no |
 | 19 | bgaug ablations (brightness off, …) | `train.bgaug.*` | existing | – | | the README calls brightness jitter a label risk: test with it off |
 | 20 | Looser SAM mask checks | `page_mask_sam.py` flags, `data.use_uncertain_masks` | existing | – | | |
-| 69 | SAM candidate chosen by a ranker learned from the hand marks | `page_mask_sam.py --ranker`, `scripts/sam_ranker.py` | built | masks, not RMSE: chosen right 92.2% → 97.5% of 1327 marked photographs (5-fold by page); the 140 marked bad: 30% → 79% | + (masks) | confident (p ≥ 0.9) 90.5% of train, 90.8% of test, against 64% / 74% by the checks; on photographs the checks call uncertain, the confident ones are right 95.8% (151 marked). `data/work/mask_sam_v3`; not yet used by any cache. Its effect on RMSE is the rect cache rebuilt from it |
+| 69 | SAM candidate chosen by a ranker learned from the hand marks | `page_mask_sam.py --ranker`, `scripts/sam_ranker.py` | built | masks, not RMSE: chosen right 92.2% → 97.5% of 1327 marked photographs (5-fold by page); the 140 marked bad: 30% → 79% | + (masks) | confident (p ≥ 0.9) 90.5% of train, 90.8% of test, against 64% / 74% by the checks; on photographs the checks call uncertain, the confident ones are right 95.8% (151 marked). `data/work/mask_sam_v3`: the T69 rect cache; superseded by the ranker refitted on all 1841 marks (v4, T74) |
 | 70 | Paper-state features from the raw SAM outline (bends, torn / folded corners, holes, tilt) | `scripts/mask_features.py` → `data.side_features` | built | stacked on c6_combo's OOF: +0.0003, 95% [−0.0011, +0.0017] | 0 | they relate to the label (Spearman: bend −0.39, solidity +0.36) and weakly to c6_combo's residual (±0.17), but a 6-fold-by-page stack of prediction + features gains nothing over the prediction alone: the network already sees the outline. Not tried as a side input of the network |
 | 71 | Margin around the rectified page | `scripts/rectify.py --margin` | built | 3%: −0.0027 (0.99), 95% [−0.0047, −0.0006]; 5%: −0.0018 (0.91), [−0.0047, +0.0008]; both vs T69 | + (3%)
 | 74 | Rect corners from the ranker refitted on all 1841 marks, uncertain masks kept | `rectify.py --masks data/work/mask_sam_v4 --use-uncertain` | built | −0.0055 (1.00) vs T69, 95% [−0.0085, −0.0025]; −0.0103 vs T03 | +
@@ -360,7 +353,7 @@ turns) on the rect view.
 | 49 | Seeds inside one config | `seeds: [42, 1, 2]` | built | – | n/a | `scripts/run.py`, `src/results.py`; every experiment |
 | 50 | Progressive resizing / init from a run | `train.init_from: <folder>` | built | – | | the same fold and seed's checkpoint; ViT position embeddings are resampled |
 | 51 | Inner hold-out epoch selection | `train.select: inner` | existing | – | | |
-| 52 | Train on all data | `--fold all` | existing | – | | |
+| 52 | Train on all data | `--fold all` | existing | – | | 6 Dec: c9 on every photograph, seeds 7-9 (`logs/c9_all.sh`), for a submission; the out-of-fold version is the nested check `configs/combo/c9_drop*.yaml` (on folds 0 and 1: c9's fold model, trained on 5 folds, against the mean of five models trained on 4 of them) |
 | 53 | Distil the ensemble into one network | `train.distill: {teacher, alpha}` | built | −0.0077, seed 42 only; leak test: clean +0.0082, leaky −0.0071 (3 seeds each) | **bad (leak)** | teacher: a folder, a csv or a blend yaml (OOF). An OOF teacher's prediction for a training photograph comes from a model that saw the student's validation fold. Leak test (5 Dec, `scripts/nested_teacher.py`): proxy teachers of equal strength (two folds each) that did not / did see the student's fold. Against the proxy (0.1167): clean 0.1249 (+0.0082, 95% [+0.0043, +0.0119]), leaky 0.1096 (−0.0071, [−0.0101, −0.0043]); leaky vs clean −0.0153 [−0.0186, −0.0117]. A clean teacher makes the student worse; the whole gain, and more, is the leak. T53_distill's −0.0077 is not a real gain |
 
 ## F. Test pixels and domain shift
@@ -368,7 +361,7 @@ turns) on the rect view.
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
 | 54 | Soft pseudo-labels, per-fold teachers | `train.pseudo`, `scripts/pseudo.py` | existing | −0.0039 (1.00) | + | row 17. ConvNeXt, 95% [−0.0066, −0.0012] |
-| 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | −0.0055, seed 42 only | + | `data/work/pseudo/views11` = the 0.12544 blend, per fold. ConvNeXt, accepted after seed 42; replaces T54. Teachers checked: all 11 members use the proxy's folds. On the 6-fold split each fold takes the 4-fold teacher that holds its group (`teacher_fold` in src/train.py) |
+| 55 | Teacher from a blend / another view | `scripts/pseudo.py --blend configs/blends/x.yaml` | built | −0.0055, seed 42 only | + | `data/work/pseudo/views11` = the 0.12544 blend, per fold. ConvNeXt, accepted after seed 42; replaces T54. Teachers checked: all 11 members use the proxy's folds. On the 6-fold split each fold takes the 4-fold teacher that holds its group (`teacher_fold` in src/train.py). 6 Dec, hypothesis: these pseudo-labels pin the student's test predictions to the teacher's (c9 vs views11: correlation 0.995 on test, 0.978 out of fold), so OOF gains barely reach the test; c12 (c9 without them) tests it |
 | 56 | SSL continued pretraining on train + test pixels | – | left out | – | | left out for now (decision 2026-12-04): a DINO-style teacher/student loop, multi-crop and many GPU hours |
 | 57 | Find the "separately photographed" test pages | `scripts/test_shift.py [emb] --blend` | built | – | n/a | Test median p_test 0.99 against a train median of 0.01; 89% of test photos lie above the train p99. Photo-vs-rect disagreement is not higher on test (but test predictions are 4-fold means and therefore smoother). The kNN distance needs `scripts/embed.py` first |
 | 58 | Per-image test-time adaptation | `predict.adapt: {steps, lr, views, params}`; measured with `scripts/repredict.py` | built | +0.0000 (0.26) | 0 | minimises the disagreement among one photograph's TTA views, norm layers only, weights restored after each photo. ConvNeXt |
@@ -377,9 +370,9 @@ turns) on the rect view.
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
-| 59 | Mirror TTA | `predict.tta: [mirror]` / `--tta` | existing | −0.0003 (0.91) | small + | ConvNeXt, ensemble 0.0000 |
+| 59 | Mirror TTA | `predict.tta: [mirror]` / `--tta` | existing | −0.0003 (0.91) | small + | ConvNeXt, ensemble 0.0000. c9 (two views, DINOv3): re-prediction with mirror and mirror + rot180 queued (`logs/c9_tta.sh`) |
 | 60 | rot180 / shift / scale TTA | `predict.tta: [mirror, rot180, shift, scale]`, `tta_shift`, `tta_scales`; measured with `scripts/repredict.py` | built | rot180 on rect −0.0013 (1.00); mirror+shift −0.0006 (1.00); mirror+scale +0.0445; all four +0.0132 | small + / bad | applied to the saved validation predictions too, so the OOF reflects it. ConvNeXt. scale changes the page's size at the input, which the label depends on: never use it |
-| 61 | Linear / isotonic calibration | blend yaml `calibrate:` | built | views11: linear +0.0007, isotonic +0.0015 | **small − / bad** | Measured nested on the views11 blend (no proxy needed). Isotonic overfits the 4-fold steps; the linear map moves between folds. Retry on a single model, whose shrinkage is larger |
+| 61 | Linear / isotonic calibration | blend yaml `calibrate:` | built | views11: linear +0.0007, isotonic +0.0015 | **small − / bad** on the blend; **+** on c9 | Measured nested on the views11 blend (no proxy needed). Isotonic overfits the 4-fold steps; the linear map moves between folds. Retry on a single model, whose shrinkage is larger. 6 Dec, c9 alone: linear, nested, OOF 0.0979 → 0.0971 (slope 1.09-1.13 in every fold), public 0.12769 → 0.12233 (`configs/blends/c9_linear.yaml`; "Test transfer") |
 | 62 | View-balanced blend as a script | `scripts/blend.py configs/blends/views11.yaml` | built | – | n/a | reproduces OOF 0.1024 and the submitted file (max diff 5e-6) |
 | 63 | Caruana / NNLS / rank average, nested CV | blend yaml `method:` | built | views11: caruana +0.0008, nnls +0.0008, rank +0.0004 | **small −** | With two near-equal members the fold weights swing from 0.34 to 0.69: fitted weights are noise, and a fixed 50/50 wins. Retry with more, more diverse members |
 | 64 | Stacking (ridge / LightGBM) | `scripts/stack.py` | existing | – | | no |

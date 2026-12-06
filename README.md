@@ -300,6 +300,36 @@ The choices, and the lab each one comes from:
   measures; augmenting them trains the network on wrong labels.
 * **MSE loss**, because the metric is RMSE.
 
+## The competition pipeline (beyond the reference)
+
+What the competition models add, in the order it runs. Every switch is in
+`configs/defaults.yaml` (off by default); TRICKS.md is the per-trick ledger,
+EXPERIMENTS.md the log of full-size runs, `reports/submissions.csv` the
+uploads.
+
+1. **Page masks.** `scripts/page_mask_sam.py`: Segment Anything
+   (`facebook/sam-vit-huge`, Apache-2.0), prompted from the page's own text
+   strokes; a ranker learned from hand marks (`scripts/sam_ranker.py`) picks
+   the candidate. Hand marks are made in Label Studio on training photographs
+   only (`scripts/label_masks.py`); `data/work/mask_final` = the hand truth
+   for training photographs, the ranker's masks for test ones.
+2. **The rectified page.** `scripts/rectify.py --corners sam --masks
+   data/work/mask_sam_v4 --use-uncertain`: the mask's four corners warped to
+   a flat A4, as the labelling pipeline did with its markers
+   (`data/work/rect_v4_m0`). A second view of the same photograph.
+3. **Pseudo-labels.** `scripts/pseudo.py`: per-fold teacher predictions on
+   the test photographs (`data/work/pseudo/views11`); a fold's student only
+   learns from teachers that never saw its validation pages.
+4. **Training.** `scripts/run.py <config> <out>`: every seed x fold, skipping
+   finished ones; `--ref` stops a clearly worse run early. Queue workers:
+   `scripts/lane.sh` (TRICKS.md "Protocol").
+5. **Decisions.** `scripts/compare.py a b`: OOF RMSE with a page bootstrap.
+6. **Test predictions.** `scripts/test_preds.py` (every fold checkpoint);
+   `scripts/repredict.py` (test-time augmentation on the validation
+   photographs); `scripts/blend.py` (blends and calibration, nested).
+7. **Upload.** `scripts/public_fit.py record` (the public score predicted from
+   the OOF), `scripts/submit.py`, then `scripts/public_fit.py score`.
+
 ## Where to go from here
 
 The reference is where lab 4 ended. None of the techniques that came after it

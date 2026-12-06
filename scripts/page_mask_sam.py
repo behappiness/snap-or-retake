@@ -5,8 +5,10 @@
     python scripts/page_mask_sam.py --box-grow 0.12 --min-cover 0.6 --no-hull --out data/work/mask_try
     python -m scripts.page_mask_sam --eval data/work/labelstudio/marks.csv --emb-cache data/work/sam_emb --device cpu
 
-Run once, before training: src/bgaug.py reads the masks; prediction never
-needs them. A generic segmenter (`facebook/sam-vit-huge` by default, Meta,
+Run once, before training: src/bgaug.py reads the training masks; the rect
+view (scripts/rectify.py) is warped from them for train and test photographs
+alike, so a model with that view needs them at prediction time too (one
+photograph in, its own mask out). A generic segmenter (`facebook/sam-vit-huge` by default, Meta,
 Apache-2.0, through Hugging Face transformers), no text or layout detector.
 
 For each photograph, at --size px on the long side, its lightness first
