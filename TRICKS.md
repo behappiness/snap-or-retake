@@ -245,6 +245,13 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
   0.0990 (seed 42 was its worst), with the four flips 0.0965 vs c19 with them 0.0987: −0.0022 [−0.0063,
   +0.0018], calibrated −0.0049 [−0.0092, −0.0008]. c26 (rect 1086 x 768) ran out of memory; requeued with
   gradient checkpointing.
+- **New bases, 7 Dec (user):** every trick that held or is kept goes in, on both backbones: c28 = c14 (ViT-B, the
+  new base) and c29 = c19 (ConvNeXt-T), each with masks v5 plus the whole-photograph fallback (`rect_v5_p05`: 9
+  train / 3 test photographs), training-time flips and the four test-time flips; against c14 + flips and c19 +
+  flips. The background augmentation and its page turns are in both already. `logs/gate_sweeps.py` (a queue
+  `cmd` after a barrier) queues each model's sweep only if its run is not clearly worse (95% interval not above
+  zero; inside the noise holds): ViT-B lr 3e-5 / 8e-5 and layer decay 0.65 / 0.85 (its lr 5e-5 and decay 0.75
+  were DINOv2's); ConvNeXt-T lr 3e-5, drop_path 0, 18 epochs (what c19's sweep left open).
 
 ## Audit of the applied tricks (6 Dec)
 
