@@ -1,0 +1,6 @@
+# c25 = c19 (no pseudo-labels, 4 folds) with the rect view from masks v5 (T80, 7 Dec): SAM's point grid adds
+# candidates (on the 59 photographs whose v4 pick missed the hand-marked page, the grid held it for 57), the newer
+# SAM 2.1 or SAM by the ranker's page-grouped CV, ranker retrained on the 1841 marks (logs/seg_v5.sh)
+base: c19_nopseudo_4fold.yaml
+data:
+  views: [{}, {work: data/work/rect_v5, cache_size: 1448, page_mask: full, bgaug: null}]
