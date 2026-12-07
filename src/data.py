@@ -314,13 +314,15 @@ class Photos(Dataset):
         from src.bgaug import load_page
         return load_page(path, shape[:2], self.use_uncertain, self.mask_dir)
 
-    def _full(self, path: Path) -> np.ndarray:
-        """The photograph at cache resolution, with whatever needs the page mask applied, letterboxed."""
+    def _full(self, path: Path) -> tuple[np.ndarray, float]:
+        """The photograph at cache resolution, with whatever needs the page mask applied, letterboxed; the page's
+        turn by the page-aware augmentation (degrees)."""
         im = sharpness_page(path) if self.mode == "sharpness" else read_grey(path, self.channels)
         needs_mask = (self.augment and self.page_aug is not None) or "mask" in self.extra or self.mask_bg is not None
         page = self._page(path, im.shape) if needs_mask else None
+        angle = 0.0
         if self.augment and self.page_aug is not None and self.mode == "plain":
-            im, page = self.page_aug.apply(im, page, np.random.default_rng(np.random.randint(2**31)))
+            im, page, angle = self.page_aug.apply(im, page, np.random.default_rng(np.random.randint(2**31)))
         if self.mask_bg is not None and page is not None:
             r = max(1, round(float(self.mask_bg.get("margin", 0.002)) * max(page.shape)))
             grown = cv2.dilate(page.astype(np.uint8), np.ones((2 * r + 1, 2 * r + 1), np.uint8)).astype(bool)
@@ -334,12 +336,20 @@ class Photos(Dataset):
             # 255 page, 0 background, 128 where the page is not known
             planes.append(np.full(im.shape[:2], GREY, np.uint8) if page is None
                           else page.astype(np.uint8) * 255)
-        return fit(np.dstack(planes) if len(planes) > 1 else im, self.size)
+        return fit(np.dstack(planes) if len(planes) > 1 else im, self.size), angle
 
     def __getitem__(self, i: int):
+        x, y, _ = self.item(i)
+        if self.side is not None:
+            return {"image": x, "side": self.side(Path(self.paths[i]).stem)}, y
+        return x, y
+
+    def item(self, i: int, flips: tuple[bool, bool] | None = None):
+        """(x, y, the page's turn by the page-aware augmentation). `flips` (left-right, upside down) replaces this
+        photograph's own draws of the two (T83: views drawn together)."""
         path = Path(self.paths[i])
         simple = not self.extra and self.mask_bg is None and not (self.augment and self.page_aug is not None)
-        x = letterbox(path, self.size, self.channels, self.mode) if simple else self._full(path)
+        x, angle = (letterbox(path, self.size, self.channels, self.mode), 0.0) if simple else self._full(path)
         keep = 1.0
         if self.augment and self.damage and np.random.rand() < float(self.damage.get("p", 0.3)):
             from src.damage import apply as damage_apply
@@ -361,10 +371,13 @@ class Photos(Dataset):
             x = cv2.GaussianBlur(x, (0, 0), np.random.uniform(0.5, 2.0))
         if self.augment and self.rotate == "90" and x.shape[0] == x.shape[1]:
             x = np.rot90(x, np.random.randint(4))
-        if self.augment and self.rotate == "180" and np.random.rand() < 0.5:
+        if flips is None:
+            if self.augment and self.rotate == "180" and np.random.rand() < 0.5:
+                x = x[::-1, ::-1]
+        elif self.augment and flips[1]:
             x = x[::-1, ::-1]
         if self.augment and self.kind != "none":
-            if np.random.rand() < 0.5:
+            if (np.random.rand() < 0.5) if flips is None else flips[0]:
                 x = x[:, ::-1]
             s = self.max_shift
             if s:
@@ -382,9 +395,7 @@ class Photos(Dataset):
                 y = y * keep
             else:
                 y[0] = y[0] * keep                         # the usability column; auxiliary ones untouched
-        if self.side is not None:
-            return {"image": x, "side": self.side(path.stem)}, y
-        return x, y
+        return x, y, angle
 
 
 class Views(Dataset):
@@ -395,17 +406,28 @@ class Views(Dataset):
     Still one image in: every view is computed from the same photograph.
     """
 
-    def __init__(self, parts: list[Photos], side: SideFeatures | None = None):
-        self.parts, self.side = parts, side
+    def __init__(self, parts: list[Photos], side: SideFeatures | None = None, match: bool = False):
+        self.parts, self.side, self.match = parts, side, match
 
     def __len__(self) -> int:
         return len(self.parts[0])
 
     def __getitem__(self, i: int):
         xs, y = [], None
-        for p in self.parts:
-            x, y = p[i]
+        if self.match:
+            # T83 (train.match_views): one draw of the flips for every view; a later view also turns upside down
+            # when the page-aware augmentation turned the first view's page past 90 degrees (the nearest turn a
+            # page that fills its frame takes without changing size)
+            flips = (bool(np.random.rand() < 0.5), self.parts[0].rotate == "180" and bool(np.random.rand() < 0.5))
+            x, y, angle = self.parts[0].item(i, flips)
             xs.append(x)
+            for p in self.parts[1:]:
+                x, y, _ = p.item(i, (flips[0], flips[1] != (abs(angle) > 90)))
+                xs.append(x)
+        else:
+            for p in self.parts:
+                x, y = p[i]
+                xs.append(x)
         out = {"views": xs}
         if self.side is not None:
             out["side"] = self.side(Path(self.parts[0].paths[i]).stem)
@@ -554,7 +576,7 @@ def make_dataset(cfg: dict, paths, targets=None, augment: bool = False):
             vc = view_cfg(cfg, v)
             vpaths = [cache_path(vc, split_of(p), Path(p).stem) for p in paths]
             parts.append(_photos(vc, vpaths, targets, augment, None))
-        return Views(parts, side)
+        return Views(parts, side, match=bool(t.get("match_views", False)))
     return _photos(cfg, paths, targets, augment, side)
 
 

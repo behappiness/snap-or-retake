@@ -1,0 +1,6 @@
+# c31 = c29 with the views augmented together (T83, user 7 Dec): the rectified view gets the photo view's flips, and
+# turns upside down when the page-aware augmentation turned the photo's page past 90 degrees (an exact turn keeps a
+# page that fills its frame at its size; other angles would shrink or crop it). Test-time flips flip both views
+# together, so training then matches them. Against c29 (views drawn apart); cross-flip TTA: logs/after_c31.sh
+base: c29_cnx_all.yaml
+train: {match_views: true}

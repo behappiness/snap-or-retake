@@ -306,10 +306,12 @@ class PageAugmenter:
         return self.apply(x, load_page(image_path, x.shape[:2]), rng)[0]
 
     def apply(self, x: np.ndarray, page: np.ndarray | None, rng: Rng):
-        """(x, page) -> (augmented x, the page mask where the page now is, or None without a mask)."""
+        """(x, page) -> (augmented x, the page mask where the page now is or None without a mask, the page's turn
+        in degrees: T83 turns the other views with it)."""
+        angle = 0.0
         if page is not None:
-            x, page = self.edit(x, page, rng)
-        return self.brighten(x, rng), page
+            x, page, angle = self.edit(x, page, rng)
+        return self.brighten(x, rng), page, angle
 
     def edit_around(self, x: np.ndarray, page: np.ndarray, rng: Rng) -> np.ndarray:
         """The background and the page's place in the frame; the page's pixels untouched."""
@@ -327,15 +329,15 @@ class PageAugmenter:
             x = change_background(x, safe, rng, bg)
         turn, move = rng.random() < pl.rotate_p, rng.random() < pl.move_p
         if not (turn or move):
-            return x, page
+            return x, page, 0.0
         # random angles first; a page that fills the frame fits only upside
         # down, which keeps its box and its label
         angles = [pl.angle.draw(rng) for _ in range(pl.tries)] + [180.0] if turn else [0.0]
         for a in angles:
             placed = place_with(x, safe, page, a, rng, pl)
             if placed is not None:
-                return placed
-        return x, page
+                return (*placed, a)
+        return x, page, 0.0
 
     def brighten(self, x: np.ndarray, rng: Rng) -> np.ndarray:
         b = self.cfg.brightness

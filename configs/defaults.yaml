@@ -79,6 +79,7 @@ train:
   max_shift: 0
   augment: safe              # safe | none | jitter | blur (the last two corrupt the label: labs only)
   rotate: none               # none | 90 | 180
+  match_views: false         # T83 every view gets the first view's flips, and its page turn to the nearest 180 (data.views)
   colour_jitter: null
   damage: null
   bgaug: null                # page-aware augmentation (src/bgaug.py); T24 lives in it as `perspective`

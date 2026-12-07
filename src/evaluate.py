@@ -1,6 +1,8 @@
 """Predictions for a loader of photographs, and the metric they are scored with."""
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -32,7 +34,8 @@ def mirror(x):
     return x.flip(-1)
 
 
-TTA = ("mirror", "vflip", "rot180", "shift", "scale")
+TTA = ("mirror", "vflip", "rot180", "shift", "scale", "cross")
+FLIPS = (lambda t: t, lambda t: t.flip(-1), lambda t: t.flip(-2), lambda t: t.flip(-1).flip(-2))
 
 
 def tta_of(cfg: dict, flag: bool = False):
@@ -80,6 +83,11 @@ def tta_views(x, names, shift: int = 16, scales=(0.9, 1.1)) -> list:
     unknown = set(names) - set(TTA)
     if unknown:
         raise ValueError(f"predict.tta: unknown {sorted(unknown)}; known: {list(TTA)}")
+    if "cross" in names:                            # T83: every view's four flips against every other's (4^n)
+        if not (isinstance(x, dict) and "views" in x) or len(names) > 1:
+            raise ValueError("predict.tta cross: only alone, and only for several views (data.views)")
+        combos = itertools.product(FLIPS, repeat=len(x["views"]))
+        return [{**x, "views": [f(t) for f, t in zip(c, x["views"])]} for c in combos]
     views = [x]
     if "mirror" in names:
         views.append(_map_images(x, lambda t: t.flip(-1)))
