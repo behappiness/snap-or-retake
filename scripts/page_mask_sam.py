@@ -77,7 +77,7 @@ import cv2
 import numpy as np
 import pandas as pd
 import torch
-from transformers import SamModel, SamProcessor
+from transformers import Sam2Model, Sam2Processor, SamModel, SamProcessor
 
 from scripts.page_mask import fill_holes
 
@@ -174,7 +174,7 @@ def edge_score(mask: np.ndarray, lab: np.ndarray, paper: np.ndarray, width: int)
     return d_out - d_in
 
 
-PROMPTS = ["points", "box", "textbox"]
+PROMPTS = ["points", "box", "textbox", "grid"]
 RANKER_FEATURES = ["score", "share", "cover", "edge", "support_raw", "corners_c", "aspect", "frame", "paper", "text",
                    "solidity", "qfit", "qaspect", "ok", "a4", "share_rel", "support_rel", "edge_rel", "prompt_i", "level"]
 
@@ -198,8 +198,8 @@ def soft_quad(m: np.ndarray) -> tuple[float, float]:
     return 0.0, 0.0
 
 
-def candidates(masks: np.ndarray, scores: np.ndarray, prompts: list[str], text: np.ndarray, guess: np.ndarray,
-               lab: np.ndarray, edges: np.ndarray, text_all: np.ndarray, a) -> pd.DataFrame:
+def candidates(masks: np.ndarray, scores: np.ndarray, prompts: list[str], levels: list[int], text: np.ndarray,
+               guess: np.ndarray, lab: np.ndarray, edges: np.ndarray, text_all: np.ndarray, a) -> pd.DataFrame:
     """One row per SAM candidate: what `choose` and the learned ranker (scripts/sam_ranker.py) see.
 
     Plausible (`ok`): at least --min-share of the photograph, predicted
@@ -214,10 +214,10 @@ def candidates(masks: np.ndarray, scores: np.ndarray, prompts: list[str], text: 
     paper = paper_colour(lab, text if ref is text else guess)
     width = max(3, round(0.015 * max(text.shape)))
     rows = []
-    for k, (m0, q, pr) in enumerate(zip(masks, scores, prompts, strict=True)):
+    for m0, q, pr, lv in zip(masks, scores, prompts, levels, strict=True):
         m = finish(m0, a.hull, a.quad)
         fit, aspect = soft_quad(m0)
-        rows.append({"prompt": pr, "level": k % 3, "score": float(q), "share": float(m.mean()),
+        rows.append({"prompt": pr, "level": lv, "score": float(q), "share": float(m.mean()),
                      "raw_share": float(m0.mean()), "cover": float((m0 & ref).sum() / max(ref.sum(), 1)),
                      "edge": edge_score(m0, lab, paper, width), "support_raw": edge_support(m0, edges),
                      **checks(m, edges, lab, paper, text_all, a),
@@ -378,14 +378,17 @@ def overlay(small: np.ndarray, m: np.ndarray, confident: bool = True) -> np.ndar
 
 
 class Segmenter:
-    """SAM with the image encoded once per photograph (the costly part), and prompted many times.
+    """SAM or SAM 2 with the image encoded once per photograph (the costly part), and prompted many times.
 
     With `cache`, the encodings are kept on disk (fp16), so prompt and choice
-    settings can be tuned again without the encoder, even on the CPU.
+    settings can be tuned again without the encoder, even on the CPU. A SAM 2
+    checkpoint (its name holds "sam2"; T80) gives a list of feature maps.
     """
     def __init__(self, model: str, device: str, cache: Path | None = None):
-        self.proc = SamProcessor.from_pretrained(model)
-        self.model = SamModel.from_pretrained(model).to(device).eval()
+        self.sam2 = "sam2" in model
+        P, M = (Sam2Processor, Sam2Model) if self.sam2 else (SamProcessor, SamModel)
+        self.proc = P.from_pretrained(model)
+        self.model = M.from_pretrained(model).to(device).eval()
         self.device, self.cache = device, cache
         self.key, self.emb = None, None
         if cache:
@@ -393,30 +396,81 @@ class Segmenter:
 
     @torch.no_grad()
     def embed(self, key: str, rgb: np.ndarray) -> None:
-        f = self.cache / f"{key}.npy" if self.cache else None
+        f = self.cache / f"{key}.{'npz' if self.sam2 else 'npy'}" if self.cache else None
         if f is not None and f.exists():
-            self.emb = torch.from_numpy(np.load(f)).float().to(self.device)
+            if self.sam2:
+                z = np.load(f)
+                self.emb = [torch.from_numpy(z[f"e{k}"]).float().to(self.device) for k in range(len(z.files))]
+            else:
+                self.emb = torch.from_numpy(np.load(f)).float().to(self.device)
         else:
             pv = self.proc(images=rgb, return_tensors="pt")["pixel_values"].to(self.device)
             self.emb = self.model.get_image_embeddings(pv)
-            if f is not None:
+            if f is not None and self.sam2:
+                np.savez(f, **{f"e{k}": e.half().cpu().numpy() for k, e in enumerate(self.emb)})
+            elif f is not None:
                 np.save(f, self.emb.half().cpu().numpy())
         self.key = key
 
     @torch.no_grad()
+    def _run(self, rgb: np.ndarray, points, labels, boxes=None) -> tuple[np.ndarray, np.ndarray]:
+        """Masks (prompts, 3, h, w) and predicted qualities (prompts, 3) for a batch of prompts."""
+        kw = {"input_boxes": boxes} if boxes is not None else {}
+        inp = self.proc(images=rgb, input_points=points, input_labels=labels, return_tensors="pt", **kw).to(self.device)
+        out = self.model(**{k: v for k, v in inp.items() if k.startswith("input_")},
+                         image_embeddings=self.emb, multimask_output=True)
+        if self.sam2:
+            masks = self.proc.post_process_masks(out.pred_masks.cpu(), inp["original_sizes"].cpu())[0]
+        else:
+            masks = self.proc.image_processor.post_process_masks(
+                out.pred_masks.cpu(), inp["original_sizes"].cpu(), inp["reshaped_input_sizes"].cpu())[0]
+        return masks.numpy().astype(bool), out.iou_scores[0].float().cpu().numpy()
+
     def __call__(self, rgb: np.ndarray, box: list[float] | None, positives: list[list[float]],
                  negatives: list[list[float]]):
         """SAM's three candidate masks (bool) and their predicted quality, for one prompt."""
         points = positives + negatives
         labels = [1] * len(positives) + [0] * len(negatives)
-        kw = {"input_boxes": [[box]]} if box is not None else {}
-        inp = self.proc(images=rgb, input_points=[[points]], input_labels=[[labels]], return_tensors="pt",
-                        **kw).to(self.device)
-        inp.pop("pixel_values")
-        out = self.model(**inp, image_embeddings=self.emb, multimask_output=True)
-        masks = self.proc.image_processor.post_process_masks(
-            out.pred_masks.cpu(), inp["original_sizes"].cpu(), inp["reshaped_input_sizes"].cpu())[0][0].numpy()
-        return masks, out.iou_scores[0, 0].cpu().numpy()
+        masks, scores = self._run(rgb, [[points]], [[labels]], [[box]] if box is not None else None)
+        return masks[0], scores[0]
+
+    def grid(self, rgb: np.ndarray, n: int, chunk: int = 64) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """T80 SAM's "everything" mode: an n x n grid of single-point prompts, 3 masks each, as
+        (masks, qualities, levels). The pipeline's own prompts follow the text map, which floor tiles
+        and stone texture fool; on the 59 photographs whose page they missed, a 16 x 16 grid held it
+        for 57 (IoU >= 0.9)."""
+        h, w = rgb.shape[:2]
+        pts = [[float(x), float(y)] for y in np.linspace(h / (2 * n), h - h / (2 * n), n)
+               for x in np.linspace(w / (2 * n), w - w / (2 * n), n)]
+        ms, ss = [], []
+        for k in range(0, len(pts), chunk):
+            c = pts[k:k + chunk]
+            m, s = self._run(rgb, [[[p] for p in c]], [[[1] for _ in c]])
+            ms.append(m.reshape(-1, h, w))
+            ss.append(s.reshape(-1))
+        masks, scores = np.concatenate(ms), np.concatenate(ss)
+        return masks, scores, np.tile(np.arange(3), len(pts))
+
+
+def distinct(masks: np.ndarray, scores: np.ndarray, min_score: float, min_share: float, max_n: int,
+             max_iou: float = 0.9) -> list[int]:
+    """T80 the grid's candidates worth measuring: predicted quality at least `min_score`, at least
+    `min_share` of the photograph, and no two alike (IoU above `max_iou` on an 8x coarser grid: the
+    better-scored one stays); at most `max_n`, best first."""
+    order = [k for k in np.argsort(-scores) if scores[k] >= min_score and masks[k].mean() >= min_share]
+    if not order:
+        return []
+    small = masks[order][:, ::8, ::8].reshape(len(order), -1).astype(np.float32)
+    inter = small @ small.T
+    area = small.sum(1)
+    same = inter / np.maximum(area[:, None] + area[None, :] - inter, 1e-6) > max_iou
+    kept: list[int] = []
+    for j in range(len(order)):
+        if not any(same[j, c] for c in kept):
+            kept.append(j)
+            if len(kept) == max_n:
+                break
+    return [order[j] for j in kept]
 
 
 def truth_masks(marks: Path, size: int) -> dict[str, np.ndarray]:
@@ -448,7 +502,10 @@ def main() -> None:
                                  formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     ap.add_argument("--splits", nargs="+", default=["train", "test"])
     ap.add_argument("--size", type=int, default=512, help="long side the masks are computed and stored at")
-    ap.add_argument("--model", default="facebook/sam-vit-huge", help="a Hugging Face SAM checkpoint")
+    ap.add_argument("--model", default="facebook/sam-vit-huge",
+                    help="a Hugging Face SAM or SAM 2 checkpoint (T80: facebook/sam2.1-hiera-large)")
+    ap.add_argument("--grid", type=int, default=0, help="T80: also an N x N grid of point prompts (0: off)")
+    ap.add_argument("--grid-max", type=int, default=24, help="at most this many distinct grid candidates")
     ap.add_argument("--box-grow", type=float, default=0.08, help="prompt box grown by this share on each side")
     ap.add_argument("--min-cover", type=float, default=0.8, help="a candidate must hold this share of the page's text")
     ap.add_argument("--min-score", type=float, default=0.7, help="a candidate's predicted quality at least this")
@@ -501,7 +558,7 @@ def main() -> None:
     ranker = pickle.loads(a.ranker.read_bytes()) if a.ranker else None
     truth = truth_masks(a.eval, a.size) if a.eval else None
     if truth is not None:
-        a.splits, a.ids, a.vis = ["train"], sorted(truth), False
+        a.splits, a.ids, a.vis = ["train"], sorted(set(truth) & set(a.ids)) if a.ids else sorted(truth), False
     raw = Path("data/raw")
     for split in a.splits:
         ids = pd.read_csv(raw / ("train.csv" if split == "train" else "sample_submission.csv"))["image_id"]
@@ -533,7 +590,7 @@ def main() -> None:
             rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
             seg.embed(f"{split}_{i}", rgb)
             masks, scores = seg(rgb, None, positives, negatives)            # points only
-            prompts = [PROMPTS[0]] * len(masks)
+            prompts, levels = [PROMPTS[0]] * len(masks), list(range(len(masks)))
             boxes = []
             if a.box_prompt:                                                # the bright region's box
                 boxes.append((PROMPTS[1], prompt_box(guess, a.box_grow)))
@@ -543,9 +600,16 @@ def main() -> None:
                 mb, sb = seg(rgb, box, positives[:1], negatives)
                 masks, scores = np.concatenate([masks, mb]), np.concatenate([scores, sb])
                 prompts += [name] * len(mb)
+                levels += list(range(len(mb)))
+            if a.grid:                                                      # T80: the point grid's distinct masks
+                mg, sg, lg = seg.grid(rgb, a.grid)
+                keep = distinct(mg, sg, a.min_score, a.min_share, a.grid_max)
+                masks, scores = np.concatenate([masks, mg[keep]]), np.concatenate([scores, sg[keep]])
+                prompts += [PROMPTS[3]] * len(keep)
+                levels += [int(v) for v in lg[keep]]
             lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
             edges = edges_of(grey)
-            table = candidates(masks, scores, prompts, text, guess, lab, edges, text_map(grey), a)
+            table = candidates(masks, scores, prompts, levels, text, guess, lab, edges, text_map(grey), a)
             k, p = choose(table, a, ranker)
             m = finish(masks[k], a.hull, a.quad)
             c = checks(m, edges, lab, paper_colour(lab, text if text.any() else guess), text_map(grey), a)
