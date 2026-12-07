@@ -1,0 +1,6 @@
+# c35 = c32 with the photo view at 1024 x 1024 instead of 768 (the cache's full size, 1.78x the pixels). The rect
+# view's resolution was the larger part of c32's gain over c29 (c26 alone: -0.0009, calibrated -0.0016; c32 with 18
+# epochs: -0.0041), and low labels go with blur and low resolution (c26's note), so the photograph's own detail may
+# help too. Photo resolution was only tried on SmallCNN or stopped after fold 0 (T7, T9, T10). One change; against c32
+base: c32_cnx_all2.yaml
+data: {image_size: 1024}
