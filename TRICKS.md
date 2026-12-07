@@ -233,6 +233,18 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
   page bootstrap on three seeds paired with c19's. Winners are combined and confirmed once more.
 - The other backbones (c14 ViT-B, c13 ConvNeXt-S) get their own lr sweep only if their first seed is within
   about 0.005 of c19: their recipes are borrowed too (c14: the DINOv2 ViT's lr 5e-5, layer decay 0.75).
+- **Results, 7 Dec (seed 42 against c19's 0.0975, page bootstrap, `logs/_s42.py`):** lr 1e-5 +0.0049
+  [+0.0012, +0.0083], lr 4e-5 +0.0036 [+0.0011, +0.0066], 18 epochs +0.0004 [−0.0025, +0.0033], drop_path 0.2
+  +0.0071 [+0.0029, +0.0114]. The lr 2e-5, 15 epochs, no drop path recipe stands; drop_path's stage 2 was
+  removed from the queue, the lr stage 2s were already running, 18 epochs gets its stage 2. Staged rejections
+  after seed 42: c17 layer decay 0.85 +0.0130, c18 test-spread weights +0.0168 (fold 0), c21 photo view only
+  +0.0169, c27 rating + defect aux targets +0.0110. Three seeds against c19 (`compare.py`): c16 SWA +0.0026
+  [+0.0014, +0.0040] (worse); c23 training-time flips −0.0018 [−0.0041, +0.0004], with test-time flips +0.0000
+  against c19 with them (the two do the same job); c24 whole photograph when unsure −0.0010 [−0.0024, +0.0005];
+  c25 masks v5 −0.0009 [−0.0027, +0.0009]. None is outside the noise. **c14 (DINOv3 ViT-B) on three seeds:**
+  0.0990 (seed 42 was its worst), with the four flips 0.0965 vs c19 with them 0.0987: −0.0022 [−0.0063,
+  +0.0018], calibrated −0.0049 [−0.0092, −0.0008]. c26 (rect 1086 x 768) ran out of memory; requeued with
+  gradient checkpointing.
 
 ## Audit of the applied tricks (6 Dec)
 
