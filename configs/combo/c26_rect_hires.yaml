@@ -6,3 +6,4 @@
 base: c19_nopseudo_4fold.yaml
 data:
   views: [{}, {work: data/work/rect_v4_m0, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]
+model: {grad_checkpointing: true}   # the first try ran out of the 24 GB at batch 16 (7 Dec); recomputing activations keeps the batch and the result
