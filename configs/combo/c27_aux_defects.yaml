@@ -1,0 +1,7 @@
+# c27 = c19 (no pseudo-labels, 4 folds) + auxiliary targets (T28; 7 Dec, error slices): the human rating and the defect
+# tags of Practical 2 (about 650 rated photographs, masked elsewhere), training only, never input. Low labels go with
+# blur, low light and low resolution (rated photographs at usability <= 0.3: 71% / 46% / 31% vs 30% / 20% / 11%), so
+# these tags point the features at what the label is about. Row 12 also used font size, constant per page, which
+# rewards recognising the page: left out here
+base: c19_nopseudo_4fold.yaml
+train: {aux: {rating: 0.01, defects: 0.01}}

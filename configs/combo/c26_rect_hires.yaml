@@ -1,0 +1,8 @@
+# c26 = c19 (no pseudo-labels, 4 folds) with the rect view at 1086 x 768 instead of letterboxed into 768 x 768 (7 Dec,
+# error slices): the page then fills the input at A4's shape, 1.41x the pixels (about 90 dpi instead of 65). The worst
+# errors are low-usability tables and sparse pages, and low labels go with blur (71% of rated photographs at
+# usability <= 0.3 vs 30%) and low resolution (31% vs 11%): stroke-level detail the 768 px page loses. Resolution was
+# tried only on SmallCNN or stopped after fold 0 (T7, T9, T10); never on DINOv3 with two views
+base: c19_nopseudo_4fold.yaml
+data:
+  views: [{}, {work: data/work/rect_v4_m0, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]
