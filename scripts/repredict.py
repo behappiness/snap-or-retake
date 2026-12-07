@@ -8,7 +8,8 @@ Test-time tricks need no new training: every fold/seed checkpoint of the
 source folder predicts the very photographs of its own *_val.csv again, with
 the `--set` keys (yaml values) applied to its config, and the result is
 written under the same file names in the new folder, so scripts/compare.py
-compares the two directly. The new folder's config.yaml records the
+compares the two directly. `data.views` may be set too (T82): the same weights
+scored on other views of the same photographs. The new folder's config.yaml records the
 settings; checkpoints are not copied.
 """
 from __future__ import annotations
@@ -33,8 +34,9 @@ from src.results import VAL  # noqa: E402
 def apply_set(cfg: dict, sets: list[str]) -> dict:
     for s in sets:
         key, _, val = s.partition("=")
-        if not key.startswith("predict."):
-            raise SystemExit(f"--set {key}: only predict.* keys change a prediction")
+        if not (key.startswith("predict.") or key == "data.views"):
+            raise SystemExit(f"--set {key}: only predict.* keys and data.views (T82: other inputs, same weights) "
+                             "change a prediction")
         cur = cfg
         parts = key.split(".")
         for k in parts[:-1]:

@@ -83,6 +83,8 @@ def main() -> None:
     ledger = pd.read_csv(LEDGER)
     if a.mode == "score":
         file, public = a.args
+        if (ledger["file"] == file).sum() != 1:
+            raise SystemExit(f"{file}: not exactly one row in {LEDGER} (record it first, or check the name)")
         ledger.loc[ledger["file"] == file, ["public", "kaggle_ref"]] = [float(public), a.ref]
         ledger.to_csv(LEDGER, index=False, float_format="%.5f")
         return

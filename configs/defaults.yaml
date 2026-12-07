@@ -79,7 +79,7 @@ train:
   max_shift: 0
   augment: safe              # safe | none | jitter | blur (the last two corrupt the label: labs only)
   rotate: none               # none | 90 | 180
-  match_views: false         # T83 every view gets the first view's flips, and its page turn to the nearest 180 (data.views)
+  match_views: false         # T83 every view gets the first view's flips, and its page turn to the nearest 180 (data.views); shifts stay apart; not with rotate 90
   colour_jitter: null
   damage: null
   bgaug: null                # page-aware augmentation (src/bgaug.py); T24 lives in it as `perspective`
@@ -104,7 +104,7 @@ train:
   save_checkpoint: true      # false: only the *_val.csv (comparison runs on a full disk; no test predictions then)
 
 predict:
-  tta: []                    # T60 for the saved validation predictions and test predictions: mirror, vflip, rot180, shift, scale  (scale MEASURED WORSE)
+  tta: []                    # T60 for the saved validation predictions and test predictions: mirror, vflip, rot180, shift, scale  (scale MEASURED WORSE); cross (T83, alone, data.views only): every view's four flips against every other's
   tta_shift: 16              # px for `shift`
   tta_scales: [0.9, 1.1]     # for `scale`
   adapt: null                # T58 {steps: 1, lr: 1.0e-4, views: [mirror, shift], params: norm}: per-photo adaptation (src/adapt.py)

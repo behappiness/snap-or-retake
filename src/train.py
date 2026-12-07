@@ -209,7 +209,8 @@ def main() -> None:
             aux_cols += cols
             aux_w += [w / len(cols)] * len(cols)
         A = df_aux[aux_cols].to_numpy(np.float32)
-        mu, sd = np.nanmean(A[tr.index], 0), np.nanstd(A[tr.index], 0) + 1e-6
+        At = df_aux.loc[tr.index, aux_cols].to_numpy(np.float32)    # by label: drop_fold leaves gaps in the index
+        mu, sd = np.nanmean(At, 0), np.nanstd(At, 0) + 1e-6
         df_aux[aux_cols] = (A - mu) / sd
         targets_of = lambda rows: np.column_stack([rows[TARGET].to_numpy(np.float32),   # noqa: E731
                                                    df_aux.loc[rows.index, aux_cols].to_numpy(np.float32)])

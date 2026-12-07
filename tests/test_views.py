@@ -50,7 +50,8 @@ class Stub:
         return torch.zeros(1), torch.tensor(0.5), self.angle
 
 
-@pytest.mark.parametrize("angle, turned", [(0.0, False), (60.0, False), (-120.0, True), (180.0, True)])
+@pytest.mark.parametrize("angle, turned", [(0.0, False), (60.0, False), (-120.0, True), (180.0, True),
+                                           (300.0, False), (240.0, True)])
 def test_a_later_view_turns_upside_down_with_the_first_views_page(angle, turned):
     first, second = Stub(angle), Stub(0.0)
     np.random.seed(1)
@@ -96,3 +97,18 @@ def test_cross_tta_flips_each_view_on_its_own():
         tta_views(a, ["cross"])
     with pytest.raises(ValueError):
         tta_views({"views": [a, b]}, ["cross", "mirror"])
+
+
+@pytest.mark.parametrize("train", [{"damage": {"p": 0.3}}, {"match_views": True, "rotate": "90"}])
+def test_views_refuse_what_they_cannot_share(train):
+    from src.data import make_dataset
+    with pytest.raises(ValueError):
+        make_dataset({"data": {"views": [{}, {}]}, "train": train}, [])
+
+
+def test_repredict_may_change_the_views_but_not_the_rest():
+    from scripts.repredict import apply_set
+    cfg = apply_set({"data": {"views": [{}]}}, ["data.views=[{}, {work: x}]", "predict.tta=[cross]"])
+    assert cfg["data"]["views"] == [{}, {"work": "x"}] and cfg["predict"]["tta"] == ["cross"]
+    with pytest.raises(SystemExit):
+        apply_set({"data": {}}, ["data.work=x"])

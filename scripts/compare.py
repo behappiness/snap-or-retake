@@ -34,6 +34,14 @@ def main() -> None:
     pages = pd.read_csv("data/raw/train.csv").set_index("image_id")["page_id"]
     oofs = [load_oof(f) for f in a.folders]
     mats = [seed_matrix(o) for o in oofs]
+    common = sorted(set.intersection(*(set(P.columns) for _, P in mats)))
+    if not common:
+        raise SystemExit("no seed has finished every fold in all the folders: nothing like for like to compare")
+    left = {f.name: sorted(set(P.columns) - set(common)) for f, (_, P) in zip(a.folders, mats, strict=True)}
+    if any(left.values()):
+        print(f"seeds {common} only, the ones every folder has; left out: "
+              + ", ".join(f"{k} {v}" for k, v in left.items() if v))
+    mats = [(y, P[common]) for y, P in mats]
     ids = mats[0][1].index
     for _, P in mats[1:]:
         ids = ids.intersection(P.index)

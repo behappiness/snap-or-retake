@@ -422,7 +422,7 @@ class Views(Dataset):
             x, y, angle = self.parts[0].item(i, flips)
             xs.append(x)
             for p in self.parts[1:]:
-                x, y, _ = p.item(i, (flips[0], flips[1] != (abs(angle) > 90)))
+                x, y, _ = p.item(i, (flips[0], flips[1] != (abs((angle + 180) % 360 - 180) > 90)))
                 xs.append(x)
         else:
             for p in self.parts:
@@ -571,6 +571,10 @@ def make_dataset(cfg: dict, paths, targets=None, augment: bool = False):
         return TiledPhotos(paths, targets, size=d["image_size"], tile=tc["size"], k=tc["k"],
                            augment=augment, max_shift=t.get("max_shift", 0), score=tc.get("score", "std"))
     if d.get("views"):
+        if t.get("damage"):      # each view would draw its own damage, and the label follow only the last one's
+            raise ValueError("train.damage with data.views: one label cannot follow two views' damage")
+        if t.get("match_views") and str(t.get("rotate", "none")) == "90":
+            raise ValueError("train.match_views shares flips and upside-down turns, not quarter turns (rotate 90)")
         parts = []
         for v in d["views"]:
             vc = view_cfg(cfg, v)
