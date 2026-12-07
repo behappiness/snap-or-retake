@@ -1,0 +1,8 @@
+# c30 = c29 with out-of-fold page picks for the training photographs (T82, user 7 Dec): each training photograph's
+# page is picked by a ranker fitted without its fold (scripts/sam_ranker.py --oof group_strict 4), so its rectified
+# view is as imperfect as a test photograph's (the ranker never saw test marks). 262 of 1841 picks change, mostly
+# between near-equal candidates: right 0.989 -> 0.984; below p 0.5 (whole photograph) 9 -> 19. Test views unchanged.
+# Against c29 re-predicted on the same out-of-fold validation views (models/combo/c29_oofeval): same inputs.
+base: c29_cnx_all.yaml
+data:
+  views: [{}, {work: data/work/rect_v5oof_p05, cache_size: 1448, page_mask: full, bgaug: null}]

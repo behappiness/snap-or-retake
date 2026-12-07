@@ -24,6 +24,11 @@ uncertain. The page-grouped choices are written to <out>.cv.csv (image_id,
 p, iou), to compare with other page finders. The saved ranker is then
 fitted on every mark. Training photographs only: test photographs are
 never marked.
+
+--oof COLUMN N (T82) also writes <out>.fold<k>.pkl, fitted without fold k of the
+model's split (src.data.assign_folds): picking each training photograph's page
+with the ranker of its own fold makes its rectified view as imperfect as a test
+photograph's, whose marks the ranker never saw.
 """
 from __future__ import annotations
 
@@ -37,6 +42,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.model_selection import GroupKFold
 
 from scripts.page_mask_sam import RANKER_FEATURES
+from src.data import assign_folds
 
 
 def model() -> HistGradientBoostingClassifier:
@@ -60,6 +66,7 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--marks", type=Path, default=Path("data/work/labelstudio/marks.csv"))
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--oof", nargs=2, metavar=("COLUMN", "N"), help="also one ranker per fold of this split (T82)")
     a = ap.parse_args()
 
     c = pd.read_csv(a.cands)
@@ -80,6 +87,12 @@ def main() -> None:
           + ", ".join(f"{k} {v.mean():.3f}" for k, v in (rule["iou"] >= 0.9).groupby(rule["kind"])))
     a.out.write_bytes(pickle.dumps(model().fit(X, y)))
     print(f"fitted on all {c['image_id'].nunique()} photographs ({len(c)} candidates) -> {a.out}")
+    if a.oof:
+        fold = pd.Series(assign_folds(table.reset_index(), a.oof[0], int(a.oof[1])), index=table.index)
+        for k in range(int(a.oof[1])):
+            keep = (fold.loc[c["image_id"]] != k).to_numpy()
+            a.out.with_suffix(f".fold{k}.pkl").write_bytes(pickle.dumps(model().fit(X[keep], y[keep])))
+            print(f"fold {k}: fitted without its {(~keep).sum()} candidates -> {a.out.with_suffix(f'.fold{k}.pkl')}")
 
 
 if __name__ == "__main__":
