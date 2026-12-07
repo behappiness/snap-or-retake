@@ -1,0 +1,7 @@
+# c28 = c14 (DINOv3 ViT-B/16, the new base: 7 Dec) with c29's tricks: masks v5 with the whole-photograph fallback,
+# training-time flips and the four test-time flips. Against c14 + flips.
+base: c14_vitb_dinov3.yaml
+data:
+  views: [{}, {work: data/work/rect_v5_p05, cache_size: 1448, page_mask: full, bgaug: null}]
+train: {rotate: "180"}
+predict: {tta: [mirror, vflip, rot180]}

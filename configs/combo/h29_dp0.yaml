@@ -1,0 +1,3 @@
+# Sweep on c29 (drop_path 0.2 was worse than 0.1 on c19): drop_path 0
+base: c29_cnx_all.yaml
+model: {drop_path: 0.0}

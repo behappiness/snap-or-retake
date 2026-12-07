@@ -1,0 +1,9 @@
+# c29 = c19 (DINOv3 ConvNeXt-T, two views, no pseudo-labels, 4 folds) with every trick that held or was kept (user,
+# 7 Dec): masks v5 (SAM 2.1 + point grid, T80) with the whole photograph when the ranker is unsure (p < 0.5, T74b:
+# 9 train / 3 test photographs), training-time flips (T60 / c23: upside down half the time, with the mirror) and the
+# four test-time flips (T60). Background augmentation (with its page turns) is c19's already. Against c19 + flips.
+base: c19_nopseudo_4fold.yaml
+data:
+  views: [{}, {work: data/work/rect_v5_p05, cache_size: 1448, page_mask: full, bgaug: null}]
+train: {rotate: "180"}
+predict: {tta: [mirror, vflip, rot180]}

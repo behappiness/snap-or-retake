@@ -1,0 +1,3 @@
+# Sweep on c29 (c19's sweep: lr 1e-5 and 4e-5 worse, 2e-5 kept): lr 3e-5, between
+base: c29_cnx_all.yaml
+train: {lr: 3.0e-5}

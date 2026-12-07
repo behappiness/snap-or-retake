@@ -1,0 +1,3 @@
+# Sweep on c28: lr 8e-5
+base: c28_vitb_all.yaml
+train: {lr: 8.0e-5}
