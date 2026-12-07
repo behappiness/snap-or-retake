@@ -1,0 +1,3 @@
+# Sweep on c33 (c28 + 18 epochs + A4 rect view): layer decay 0.85
+base: c33_vitb_all2.yaml
+train: {layer_decay: 0.85}

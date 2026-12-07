@@ -1,0 +1,8 @@
+# c33 = c28 (DINOv3 ViT-B/16, all tricks) with c32's two changes: 18 epochs and the rect view at A4's shape. The ViT
+# needs sides divisible by its 16 px patch, so 1088 x 768 (not 1086), and dynamic_img_size for a second input size
+# (RoPE: at 768 x 768 its output is identical to the fixed size, checked 7 Dec). Never measured on the ViT; against c28
+base: c28_vitb_all.yaml
+data:
+  views: [{}, {work: data/work/rect_v5_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1088, 768]}]
+model: {timm_kwargs: {img_size: 768, dynamic_img_size: true}}
+train: {epochs: 18}

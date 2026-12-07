@@ -1,0 +1,9 @@
+# c32 = c29 (ConvNeXt-T, all tricks) with the two kept sweep results (user, 7 Dec: kept although each is inside the
+# noise): 18 epochs (h3 on c19: -0.0007 [-0.0029, +0.0014], calibrated -0.0008) and the rect view at 1086 x 768
+# (c26 on c19: -0.0009 [-0.0026, +0.0008], calibrated -0.0016 [-0.0033, +0.0001]). Two changes; against c29. Both were
+# chosen on these folds, so its gain over c29 is optimistic; it must not be worse on the calibrated score
+base: c29_cnx_all.yaml
+data:
+  views: [{}, {work: data/work/rect_v5_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]
+model: {grad_checkpointing: true}   # c26: batch 16 does not fit the 24 GB at this size without it
+train: {epochs: 18}

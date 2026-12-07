@@ -1,0 +1,3 @@
+# Sweep on c32 (c29 + 18 epochs + A4 rect view) (c19's sweep: lr 1e-5 and 4e-5 worse, 2e-5 kept): lr 3e-5, between
+base: c32_cnx_all2.yaml
+train: {lr: 3.0e-5}

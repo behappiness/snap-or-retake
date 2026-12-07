@@ -1,0 +1,3 @@
+# Sweep on c32 (c29 + 18 epochs + A4 rect view) (drop_path 0.2 was worse than 0.1 on c19): drop_path 0
+base: c32_cnx_all2.yaml
+model: {drop_path: 0.0}

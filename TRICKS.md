@@ -252,6 +252,14 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
   `cmd` after a barrier) queues each model's sweep only if its run is not clearly worse (95% interval not above
   zero; inside the noise holds): ViT-B lr 3e-5 / 8e-5 and layer decay 0.65 / 0.85 (its lr 5e-5 and decay 0.75
   were DINOv2's); ConvNeXt-T lr 3e-5, drop_path 0, 18 epochs (what c19's sweep left open).
+- **Results and the second bases, 7 Dec (3 seeds, `compare.py`):** c29 vs c19 + flips 0.0980 vs 0.0987, −0.0008
+  [−0.0024, +0.0009], calibrated −0.0001, ensemble 0.0963 vs 0.0970. On c19: h3 18 epochs −0.0007 [−0.0029,
+  +0.0014], calibrated −0.0008; c26 rect view 1086 x 768 −0.0009 [−0.0026, +0.0008], calibrated −0.0016
+  [−0.0033, +0.0001]. All inside the noise; the user keeps both (small wins count; overfitting kept in view): c32 =
+  c29 + 18 epochs + the A4 rect view, c33 = c28 + the same (1088 x 768 for the 16 px patch, `dynamic_img_size`),
+  against c29 and c28. Both were picked on these folds after about ten tries, so the gain c32/c33 show is
+  optimistic (winner's curse); each must not be worse on the calibrated score. The sweeps move onto them (h32,
+  h33; 18 epochs is no longer a sweep).
 
 ## Audit of the applied tricks (6 Dec)
 
