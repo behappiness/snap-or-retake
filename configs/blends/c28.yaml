@@ -1,0 +1,6 @@
+# c28 (DINOv3 ViT-B/16 + masks v5, p05, train and test flips; 4 folds x 3 seeds) alone, uncalibrated. OOF single 0.0969,
+# as c14 + flips (0.0965). Test transfer: c14 beat its predicted public score by 0.0058, c32 by 0.0014 (7 Dec);
+# does the ViT family do better on the test than its OOF says, or was c14 lucky on the public pages
+groups: {c28: [models/combo/c28_vitb_all]}
+method: fixed
+weights: {c28: 1.0}

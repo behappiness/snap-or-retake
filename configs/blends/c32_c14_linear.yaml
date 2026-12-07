@@ -1,0 +1,7 @@
+# c32 + c14 flips4 50/50 with T61 linear calibration fitted on the out-of-fold rows (nested by fold): the same members as
+# the 0.10752 upload, so the public difference is the calibration alone. OOF 0.0904 vs 0.0895 uncalibrated; weighted
+# (test label spread) 0.0997 for both (7 Dec). Decides whether the final picks are calibrated
+groups: {c32: [models/combo/c32_cnx_all2], c14_flips4: [models/combo/c14_tta_flips4]}
+method: fixed
+weights: {c32: 0.5, c14_flips4: 0.5}
+calibrate: linear

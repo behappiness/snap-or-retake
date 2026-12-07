@@ -67,7 +67,7 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | h2_lr4e5 | c19 | lr 4e-5 | | 0.1037 | +0.0030 [+0.0014, +0.0049] | +0.0025 | | worse |
 | h3_ep18 | c19 | 18 epochs | | 0.1000 | −0.0007 [−0.0029, +0.0014] | −0.0008 | | kept |
 | h4_dp02 | c19 | drop-path 0.2 (seed 42) | | 0.1046 | +0.0071 [+0.0032, +0.0115] | +0.0042 | | worse |
-| c28_vitb_all | c14_tta_flips4 | c14 + masks v5 + p05 + train flips + TTA flips4 | ViT-B DINOv3 | 0.0969 | +0.0004 [−0.0018, +0.0027] | −0.0001 | | no effect |
+| c28_vitb_all | c14_tta_flips4 | c14 + masks v5 + p05 + train flips + TTA flips4 | ViT-B DINOv3 | 0.0969 | +0.0004 [−0.0018, +0.0027] | −0.0001 | 0.11082 | no effect |
 | c29_cnx_all | c19_tta_flips4 | c19 + masks v5 + p05 + train flips + TTA flips4 | CNX-T DINOv3 | 0.0980 | −0.0008 [−0.0024, +0.0009] | −0.0001 | | kept |
 | c29_oofeval | c29 | c29's weights scored on the oof views | | 0.0981 | +0.0001 [−0.0002, +0.0004] | −0.0000 | | reference for c30 |
 | c29_tta_cross | c29 | TTA: each view flipped on its own (16 pairs) | | 0.0980 | −0.0000 [−0.0000, +0.0000] | +0.0000 | | no effect |
@@ -85,4 +85,5 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 
 | blend | members | OOF ens | public |
 |---|---|---|---|
-| c32 + c14 flips4, 50/50 | c32, c14_tta_flips4 | 0.0895 | **0.10752** (best so far) |
+| c32 + c14 flips4, 50/50 | c32, c14_tta_flips4 | 0.0895 | 0.10752 |
+| c32 + c14 flips4, 50/50, nested linear calibration | c32, c14_tta_flips4 | 0.0904 | **0.10652** (best so far) |
