@@ -1,0 +1,6 @@
+# c32 with T61 linear calibration fitted on its out-of-fold rows (OOF slope 1.026): does the nested linear map every
+# final submission gets help c32 on the test (c9: 0.12769 -> 0.12233; c32 is much less shrunk than c9 was)
+groups: {c32: [models/combo/c32_cnx_all2]}
+method: fixed
+weights: {c32: 1.0}
+calibrate: linear

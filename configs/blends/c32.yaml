@@ -1,0 +1,5 @@
+# c32 (c29 + 18 epochs + the A4 rect view; DINOv3 ConvNeXt-T, 4 folds x 3 seeds, four test-time flips) alone,
+# uncalibrated. OOF single 0.0939 vs c29 0.0980: -0.0041 [-0.0062, -0.0019]; calibrated -0.0050 (7 Dec)
+groups: {c32: [models/combo/c32_cnx_all2]}
+method: fixed
+weights: {c32: 1.0}

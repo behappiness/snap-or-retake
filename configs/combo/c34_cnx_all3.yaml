@@ -1,0 +1,7 @@
+# c34 = c32 with c30's rectified views: training photographs rectified with the out-of-fold ranker picks (T82,
+# rect_v5oof_p05: each fold's picks from a ranker fitted without it; about 260 of 1841 picks differ from v5). Test views are
+# byte-identical to v5's. c30 vs c29 on the same views: -0.0005 [-0.0015, +0.0004], calibrated -0.0011 [-0.0022,
+# -0.0000]; kept within the noise (user, 7 Dec). Against c32 re-predicted on the same views (models/combo/c32_oofeval), as c30 was
+base: c32_cnx_all2.yaml
+data:
+  views: [{}, {work: data/work/rect_v5oof_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]

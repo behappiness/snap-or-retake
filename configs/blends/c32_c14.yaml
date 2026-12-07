@@ -1,0 +1,5 @@
+# c32 (ConvNeXt-T) and c14 + flips (ViT-B) averaged 50/50, uncalibrated: does the cross-family gain (T81) carry to
+# the test. A hypothesis upload; the user deferred blending (7 Dec), so only if picked
+groups: {c32: [models/combo/c32_cnx_all2], c14_flips4: [models/combo/c14_tta_flips4]}
+method: fixed
+weights: {c32: 0.5, c14_flips4: 0.5}

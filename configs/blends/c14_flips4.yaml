@@ -1,0 +1,5 @@
+# c14 (DINOv3 ViT-B/16, 4 folds x 3 seeds) with the four test-time flips (models/combo/c14_tta_flips4), alone,
+# uncalibrated: the ViT family's first upload. OOF single 0.0965, calibrated 0.0968 (7 Dec)
+groups: {c14_flips4: [models/combo/c14_tta_flips4]}
+method: fixed
+weights: {c14_flips4: 1.0}
