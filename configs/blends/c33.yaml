@@ -1,0 +1,5 @@
+# c33 (DINOv3 ViT-B/16 + masks v5, p05, train and test flips, 18 epochs, rect view 1088 x 768; 4 folds x 3 seeds) alone,
+# uncalibrated. OOF single 0.0923 vs c28 0.0969: -0.0047 [-0.0073, -0.0025]; ensemble 0.0914 (8 Dec)
+groups: {c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c33: 1.0}

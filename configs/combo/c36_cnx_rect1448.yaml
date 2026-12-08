@@ -1,0 +1,7 @@
+# c36 = c32 with the rect view at 1448 x 1024, the cache's full size (1.78x c32's 1086 x 768 pixels): the rect view's
+# input size is the change that carried c32 (c26 alone -0.0009; with 18 epochs -0.0041 vs c29) and c33 (-0.0047 vs
+# c28). The photo view at 1024 (c35) was worse, +0.0028 [+0.0019, +0.0038], so more pixels do not help every view:
+# this asks whether the page has more to give. One change; against c32
+base: c32_cnx_all2.yaml
+data:
+  views: [{}, {work: data/work/rect_v5_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1448, 1024]}]

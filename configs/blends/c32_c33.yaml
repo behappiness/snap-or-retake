@@ -1,0 +1,5 @@
+# c32 (ConvNeXt-T) and c33 (ViT-B), both with 18 epochs and the A4 rect view, averaged 50/50, uncalibrated: OOF 0.0877,
+# weighted 0.0980 (8 Dec). The like-for-like partner of c32_c33_linear for the calibration question
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}

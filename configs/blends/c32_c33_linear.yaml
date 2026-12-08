@@ -1,0 +1,6 @@
+# c32 (ConvNeXt-T) and c33 (ViT-B), both with 18 epochs and the A4 rect view, averaged 50/50 with the nested linear calibration: OOF 0.0882,
+# weighted 0.0974 (8 Dec). The best-scoring 7 Dec upload (0.10652) with c33 in place of c14 + flips
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear
