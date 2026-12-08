@@ -88,8 +88,8 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | h33 lr 8e-5 / layer decay 0.65, 0.85 | c33 | sweep (gate passed: c33 vs c14 flips4 −0.0043 [−0.0071, −0.0016]) | | | | | | queued (after c40, c42) |
 | c12_drop0-5 (nest) | c12 | T52 nested check: does training on more photographs help | | | drop-fold ensemble +0.0066 [+0.0023, +0.0112] vs 3 full-data seeds | | | done: final models are trained on every photograph |
 | c9_4fold | c9 | c9 (with pseudo-labels) on 4 folds | | | | | | removed from the queue 8 Dec (user) |
-| c37_cnx_pseudo | c32 | + pseudo-labels from the c32 + c33 calibrated blend (T55, `pseudo/c32c33_cal`) | CNX-T DINOv3 | | | | | running (seed 42) |
-| c38_cnx_ep24 | c32 | 24 epochs | CNX-T DINOv3 | | | | | running (seed 42) |
+| c37_cnx_pseudo | c32 | + pseudo-labels from the c32 + c33 calibrated blend (T55, `pseudo/c32c33_cal`) (seed 42) | CNX-T DINOv3 | 0.0917 | −0.0009 [−0.0031, +0.0015] | −0.0013 [−0.0038, +0.0012] | | promising, inside the noise; seeds 1 2 parked (balancing first) |
+| c38_cnx_ep24 | c32 | 24 epochs (seed 42) | CNX-T DINOv3 | 0.0939 | +0.0013 [−0.0005, +0.0030] | +0.0009 [−0.0008, +0.0026] | | worse on the test-weighted score (+0.0028 [+0.0005, +0.0051]); seeds 1 2 parked, not worth resuming |
 | c40_vitb_ep24 | c33 | 24 epochs | ViT-B DINOv3 | | | | | queued |
 | c42_cnx_maskch | c32 | page mask as a second input channel (T12) | CNX-T DINOv3 | | | | | queued |
 | c32_tta_shift | c32 | test-time ±16 px shifts added to the four flips (T60), re-predicted | | 0.0937 | −0.0002 [−0.0005, +0.0001] | −0.0003 [−0.0005, −0.0000] | | no effect on the blend (0.0881 vs 0.0882): not adopted |
