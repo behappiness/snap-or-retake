@@ -282,7 +282,8 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
   dropped (with c35, a larger input does not help at this scale). c39 brightness (T19): no effect shown. **Determinism:**
   c32 fold 0 seed 42 trained again (`c32_rerun`, same GPU and code) gave bit-identical predictions, so a seed's run
   repeats exactly; differences between configs at one seed are the change plus its knock-on effect on the random draws,
-  not run-to-run drift. Queued: c37 pseudo-labels (running), c38 and c40 (24 epochs, both families), c42 (T12 mask
+  not run-to-run drift. The code of 9536435 + 25329bd (T56, fp16, init_backbone, NaN guard, ruff) retrained c32 fold 0
+  seed 42 bit-identically (`c32_newcode`, legacy check), so `snap-run4` and the 3070 were updated mid-queue. Queued: c37 pseudo-labels (running), c38 and c40 (24 epochs, both families), c42 (T12 mask
   channel), the h33 sweeps; h32 drop-path 0 moved to the RTX 3070 (batch 8 x accum 2, `c32_cnx_all2_b8`), which also
   trains c32 all-data seeds 3-5. T56 pretraining and C-RADIO-B (third family, T36) on Kaggle's T4s.
 - **T64 stacking (8 Dec, `logs/_stack.py`), nested by fold on c32 + c33 out of fold:** the 50/50 mean with its linear
