@@ -1,4 +1,5 @@
-# c41 = c32_fp16 starting from the p1 backbone (T56: masked feature prediction on train + test pixels). One change;
-# against c32_fp16, same T4s, seeds and folds.
-base: c32_fp16.yaml
+# c41 = c32 starting from the p1 backbone (T56 masked feature prediction on train + test pixels, pretrained on Kaggle's
+# T4s; backbone copied to models/pretrain/p1_cnx). Fine-tuned on a 3090 in bfloat16 like c32: one change, against c32's
+# seed 42 (8 Dec: T4 fine-tuning is CPU-bound at ~9x a 3090, so only the pretraining runs there).
+base: c32_cnx_all2.yaml
 model: {init_backbone: models/pretrain/p1_cnx/backbone.pt}
