@@ -96,7 +96,7 @@ def scores(folder: str | Path) -> dict:
     se = P.sub(y, axis=0).pow(2)
     return {"seeds": per, "single": float(np.sqrt(se.mean(axis=1).mean())),
             "seed_sd": float(np.std(list(per.values()), ddof=1)) if len(per) > 1 else float("nan"),
-            "ensemble": float(np.sqrt(((P.mean(axis=1) - y) ** 2).mean())), "n": int(len(y))}
+            "ensemble": float(np.sqrt(((P.mean(axis=1) - y) ** 2).mean())), "n": len(y)}
 
 
 def oof_mean(folder: str | Path, eval_ok: bool = True) -> pd.DataFrame:
@@ -132,5 +132,5 @@ def paired_rmse(a: str | Path, b: str | Path, seed: int, folds) -> tuple[float, 
     if da is None or db is None:
         return None
     ids = da.index.intersection(db.index)
-    r = lambda d: float(np.sqrt(((d.loc[ids, "pred"] - d.loc[ids, "usability"]) ** 2).mean()))  # noqa: E731
+    r = lambda d: float(np.sqrt(((d.loc[ids, "pred"] - d.loc[ids, "usability"]) ** 2).mean()))
     return r(da), r(db)

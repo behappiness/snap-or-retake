@@ -82,7 +82,7 @@ def main() -> None:
         tr, te = fold != k, fold == k
         out[te] = fit_predict(a.model, x[tr], y[tr], x[te])
     ok = rows["eval_ok"].to_numpy() == 1
-    r = lambda p: float(np.sqrt(np.mean((p[ok] - y[ok]) ** 2)))   # noqa: E731
+    r = lambda p: float(np.sqrt(np.mean((p[ok] - y[ok]) ** 2)))
     print("single models:", {c: round(r(preds[c].to_numpy()), 4) for c in preds.columns})
     print(f"mean of models: {r(preds.mean(1).to_numpy()):.4f}")
     print(f"stack ({a.model}{', +features' if a.features else ''}): OOF RMSE {r(out):.4f} on {ok.sum()}")

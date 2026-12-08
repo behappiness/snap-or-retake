@@ -20,11 +20,10 @@ from __future__ import annotations
 import math
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 from src.loss import TargetTransform, loss_fn
-
 
 # ------------------------------------------------------------------ pooling
 
@@ -38,7 +37,7 @@ def spatial(f: torch.Tensor, x: torch.Tensor | None, bb: nn.Module) -> torch.Ten
         ps = bb.patch_embed.patch_size
         h, w = x.shape[-2] // ps[0], x.shape[-1] // ps[1]
     else:
-        h = w = int(math.isqrt(tok.shape[1]))
+        h = w = math.isqrt(tok.shape[1])
     return tok.transpose(1, 2).reshape(f.shape[0], f.shape[2], h, w)
 
 

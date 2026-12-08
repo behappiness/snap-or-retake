@@ -15,10 +15,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import numpy as np  # noqa: E402
-import yaml  # noqa: E402
+import numpy as np
+import yaml
 
-from src.blend import Blend  # noqa: E402
+from src.blend import Blend
 
 
 def score(b: Blend) -> str:

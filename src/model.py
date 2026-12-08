@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 import torch
-import torch.nn as nn
+from torch import nn
 from torchvision import models
 
 # lab 6: the statistics the ImageNet networks were trained with, per RGB channel
@@ -423,7 +423,7 @@ class PretrainedCNN(nn.Module):
         """The pretrained part (trunk and tail): src/optim.param_groups_lr gives it lr x backbone_lr."""
         return [p for part in (self.trunk, self.tail) for p in part.parameters()]
 
-    def train(self, mode: bool = True) -> "PretrainedCNN":
+    def train(self, mode: bool = True) -> PretrainedCNN:
         super().train(mode)
         for part in self.frozen:          # frozen BatchNorm keeps ImageNet's statistics
             part.eval()

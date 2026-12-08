@@ -5,7 +5,7 @@ import itertools
 
 import numpy as np
 import torch
-import torch.nn as nn
+from torch import nn
 
 from src.config import autocast, device
 from src.loss import to_prediction

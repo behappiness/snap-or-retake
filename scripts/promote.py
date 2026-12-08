@@ -20,9 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import numpy as np  # noqa: E402
+import numpy as np
 
-from src.results import load_oof, seed_matrix  # noqa: E402
+from src.results import load_oof, seed_matrix
 
 PRETRAINED_ONLY = ["T36_dinov3_convnext", "T36_cradio_b", "T40_layers", "T41_last2", "T41_lora"]
 STAGED = "--reject-fold 0.015 --reject 0.005 --accept 0.005"   # ConvNeXt: seed sd 0.0008 (TRICKS.md)
@@ -40,7 +40,7 @@ def delta(a: Path, b: Path) -> tuple[float, int] | None:
     if not seeds:
         return None
     y = ya.loc[ids].to_numpy()[:, None]
-    r = lambda P: float(np.sqrt(((P.loc[ids, seeds].to_numpy() - y) ** 2).mean()))  # noqa: E731
+    r = lambda P: float(np.sqrt(((P.loc[ids, seeds].to_numpy() - y) ** 2).mean()))
     return r(Pa) - r(Pb), len(seeds)
 
 

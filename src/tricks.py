@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-import torch.nn as nn
+from torch import nn
 
 from src.data import TARGET
 
@@ -202,7 +202,7 @@ class SWA:
     @torch.no_grad()
     def apply(self, model: nn.Module, loader, dev, amp: bool) -> None:
         cur = model.state_dict()
-        model.load_state_dict({k: (self.avg[k].to(cur[k].dtype) if k in self.avg else v) for k, v in cur.items()})
+        model.load_state_dict({k: (self.avg[k].to(v.dtype) if k in self.avg else v) for k, v in cur.items()})
         bns = [m for m in model.modules() if isinstance(m, nn.modules.batchnorm._BatchNorm)]
         if not bns:
             return

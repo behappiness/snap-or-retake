@@ -119,7 +119,7 @@ class Blend:
         self.test_dir = Path(c.get("test_dir", "data/work/testpreds"))
 
     @classmethod
-    def from_yaml(cls, path) -> "Blend":
+    def from_yaml(cls, path) -> Blend:
         return cls(yaml.safe_load(Path(path).read_text()))
 
     # ---------------------------------------------------------------- out of fold

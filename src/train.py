@@ -46,10 +46,17 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
-from src import tracking
-from src import tricks
+from src import tracking, tricks
 from src.config import autocast, device, load_config, seed_everything
-from src.data import TARGET, Photos, assign_folds, cache_path, make_dataset, train_table, worker_init
+from src.data import (
+    TARGET,
+    Photos,
+    assign_folds,
+    cache_path,
+    make_dataset,
+    train_table,
+    worker_init,
+)
 from src.degrade import degrade, ranking_loss
 from src.evaluate import decode, predict, rmse, to_device
 from src.loss import loss_fn
@@ -212,7 +219,7 @@ def main() -> None:
         At = df_aux.loc[tr.index, aux_cols].to_numpy(np.float32)    # by label: drop_fold leaves gaps in the index
         mu, sd = np.nanmean(At, 0), np.nanstd(At, 0) + 1e-6
         df_aux[aux_cols] = (A - mu) / sd
-        targets_of = lambda rows: np.column_stack([rows[TARGET].to_numpy(np.float32),   # noqa: E731
+        targets_of = lambda rows: np.column_stack([rows[TARGET].to_numpy(np.float32),
                                                    df_aux.loc[rows.index, aux_cols].to_numpy(np.float32)])
         print(f"auxiliary targets: {aux_cols}")
     aux_w_t = torch.tensor(aux_w, dtype=torch.float32)

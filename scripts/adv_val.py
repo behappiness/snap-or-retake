@@ -48,8 +48,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("data/work/adv.csv"))
     a = ap.parse_args()
     from sklearn.linear_model import LogisticRegression
-    from sklearn.model_selection import StratifiedKFold, cross_val_predict
     from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import StratifiedKFold, cross_val_predict
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-import torch.nn as nn
+from torch import nn
 
 from src.blend import Calibrator, combine, weights_for
 from src.config import load_config, validate

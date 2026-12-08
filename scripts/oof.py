@@ -8,10 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import numpy as np  # noqa: E402
+import numpy as np
 
-from src import tracking  # noqa: E402
-from src.results import load_oof, scores  # noqa: E402
+from src import tracking
+from src.results import load_oof, scores
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("folder", type=Path, help="experiment folder with *_fold<k>_seed<s>_val.csv files")

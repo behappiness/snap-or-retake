@@ -37,7 +37,7 @@ def source_of(folder: Path) -> tuple[Path, dict | None]:
         return folder, None
     src = Path((folder / "ref.txt").read_text().strip())
     mine, theirs = (yaml.safe_load((f / "config.yaml").read_text()) for f in (folder, src))
-    rest = lambda c: {k: v for k, v in c.items() if k not in ("predict", "seed")}  # noqa: E731
+    rest = lambda c: {k: v for k, v in c.items() if k not in ("predict", "seed")}
     if rest(mine) != rest(theirs):
         raise SystemExit(f"{folder}: no checkpoints, and its config differs from {src}'s beyond predict")
     return src, mine["predict"]

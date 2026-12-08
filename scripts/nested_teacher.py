@@ -22,7 +22,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.results import VAL  # noqa: E402
+from src.results import VAL
 
 
 def predictions(folder: Path) -> dict[int, pd.Series]:

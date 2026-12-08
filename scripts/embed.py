@@ -17,15 +17,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import torch  # noqa: E402
-from torch.utils.data import DataLoader  # noqa: E402
+import numpy as np
+import pandas as pd
+import torch
+from torch.utils.data import DataLoader
 
-from src.config import autocast, device, load_config  # noqa: E402
-from src.data import cache_path, make_dataset, test_table, train_table  # noqa: E402
-from src.evaluate import mirror, to_device  # noqa: E402
-from src.model import build_model  # noqa: E402
+from src.config import autocast, device, load_config
+from src.data import cache_path, make_dataset, test_table, train_table
+from src.evaluate import mirror, to_device
+from src.model import build_model
 
 
 @torch.no_grad()

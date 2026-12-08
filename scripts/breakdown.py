@@ -21,10 +21,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
+import numpy as np
+import pandas as pd
 
-from src.results import oof_mean  # noqa: E402
+from src.results import oof_mean
 
 SLICES = ["family", "lang", "font", "size_pt", "band", "defect", "rect", "share", "test_like", "photographer"]
 

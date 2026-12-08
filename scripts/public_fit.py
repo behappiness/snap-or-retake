@@ -38,8 +38,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.blend import Blend  # noqa: E402
-from src.results import folds_of, test_weights  # noqa: E402
+from src.blend import Blend
+from src.results import folds_of, test_weights
 
 LEDGER = Path("reports/submissions.csv")
 SIX_FOLD = 0.0048                           # 6-fold OOF optimism against 4-fold (c12 vs c19, 6 Dec)

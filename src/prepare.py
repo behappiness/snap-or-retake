@@ -13,7 +13,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from src.config import load_config
-from src.data import cache_path, grey_photo, resize_photo, sharp_photo, test_table, train_table
+from src.data import (
+    cache_path,
+    grey_photo,
+    resize_photo,
+    sharp_photo,
+    test_table,
+    train_table,
+)
 
 
 def main() -> None:

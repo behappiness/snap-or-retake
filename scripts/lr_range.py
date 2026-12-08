@@ -21,7 +21,14 @@ import torch
 from torch.utils.data import DataLoader
 
 from src.config import autocast, device, load_config, seed_everything
-from src.data import TARGET, assign_folds, cache_path, make_dataset, train_table, worker_init
+from src.data import (
+    TARGET,
+    assign_folds,
+    cache_path,
+    make_dataset,
+    train_table,
+    worker_init,
+)
 from src.evaluate import to_device
 from src.loss import loss_fn
 from src.model import build_model

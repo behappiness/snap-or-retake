@@ -18,9 +18,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import yaml  # noqa: E402
+import yaml
 
-from src.config import load_config  # noqa: E402
+from src.config import load_config
 
 # the switches TRICKS.md tracks: dotted key -> trick id
 TRICK_KEYS = {

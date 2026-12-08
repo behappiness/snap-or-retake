@@ -20,15 +20,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
-import yaml  # noqa: E402
-from torch.utils.data import DataLoader  # noqa: E402
+import pandas as pd
+import yaml
+from torch.utils.data import DataLoader
 
-from src.config import save_config  # noqa: E402
-from src.data import cache_path, make_dataset  # noqa: E402
-from src.evaluate import predict  # noqa: E402
-from src.model import load_checkpoint  # noqa: E402
-from src.results import VAL  # noqa: E402
+from src.config import save_config
+from src.data import cache_path, make_dataset
+from src.evaluate import predict
+from src.model import load_checkpoint
+from src.results import VAL
 
 
 def apply_set(cfg: dict, sets: list[str]) -> dict:

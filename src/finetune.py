@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 DEFAULT_TARGETS = ("qkv", "proj", "fc1", "fc2",                       # timm ViT/ConvNeXt
                    "q_proj", "k_proj", "v_proj", "o_proj", "query", "key", "value")   # Hugging Face

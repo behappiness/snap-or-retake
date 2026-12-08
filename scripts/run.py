@@ -32,8 +32,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.config import load_config, save_config  # noqa: E402
-from src.results import paired_rmse, scores  # noqa: E402
+from src.config import load_config, save_config
+from src.results import paired_rmse, scores
 
 
 def decide(path: Path, text: str) -> None:

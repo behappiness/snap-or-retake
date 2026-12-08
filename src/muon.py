@@ -62,4 +62,3 @@ class Muon(torch.optim.Optimizer):
                 if group["weight_decay"]:
                     p.mul_(1 - group["lr"] * group["weight_decay"])
                 p.add_(u.reshape(shape).to(p.dtype), alpha=-group["lr"])
-        return None
