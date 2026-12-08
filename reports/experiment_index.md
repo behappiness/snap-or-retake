@@ -118,9 +118,9 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c32 + c14 flips4, 50/50, nested linear calibration | c32, c14_tta_flips4 | 0.0904 | 0.10652 |
 | c32 + c33, 50/50, nested linear calibration (8 Dec) | c32, c33 fold models | 0.0882 (calibrated) | 0.10671 (predicted 0.1058) |
 | c33 alone (8 Dec) | c33 fold models | 0.0914 | 0.10963 (predicted 0.1093) |
-| c32 + c33 all-data, 50/50, linear calibration from the fold versions (8 Dec) | c32_all, c33_all | 0.0882 (fold stand-in) | **0.10465** (predicted 0.1059; best so far) |
-| built, not uploaded: c32_c33_all_lintest | c32_all, c33_all; calibration weighted to the test labels' spread (T84) | 0.0888 | predicted 0.1055 |
-| built, not uploaded: c32_c33_allfold_linear | half all-data, half fold models per family | 0.0882 (fold stand-in) | predicted 0.1058 |
+| c32 + c33 all-data, 50/50, linear calibration from the fold versions (8 Dec) | c32_all, c33_all | 0.0882 (fold stand-in) | **0.10465** (predicted 0.1059) |
+| c32 + c33 all-data, calibration weighted to the test labels' spread (T84, 8 Dec) | c32_all, c33_all | 0.0888 | **0.10370** (predicted 0.1055; best so far) |
+| c32 + c33, each half all-data, half fold models (8 Dec) | c32_all + c32, c33_all + c33 | 0.0882 (fold stand-in) | 0.10553 (predicted 0.1058): fold models dilute |
 
 Single uploads with their public score are in the tables above; every upload, its hypothesis and its predicted score
 are rows of `reports/submissions.csv`.

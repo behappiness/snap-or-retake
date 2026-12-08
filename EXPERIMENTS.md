@@ -139,6 +139,12 @@ versions' OOF; `configs/blends/c32_c33_all_linear.yaml`) **0.10465** (0.1059; Ka
 −0.0021 against its fold models (0.10671), whose test predictions it follows closely (correlation 0.999, rms
 difference 0.011). The direction of the nested check (drop-fold ensemble +0.0066 [+0.0023, +0.0112] worse); c12's
 all-data upload (6 Dec) was +0.0010. One paired comparison on about 16 pages.
+Two more uploads of 8 Dec, both paired with the 0.10465 one (the same all-data models): its calibration fitted on rows
+weighted to the test labels' spread (T84, `linear_test`; OOF +0.0006 plain, −0.0003 weighted) **0.10370** (predicted
+0.1055; Kaggle 59570685), the best so far: −0.0010, the stretch toward the extremes helps on the test, as the test-weighted
+score suggested and the plain one did not. Each family half all-data models, half fold models (`c32_c33_allfold_linear`)
+0.10553 (0.1058; Kaggle 59570691): between all-data only (0.10465) and fold models only (0.10671), so the fold models
+dilute the all-data ones; the final models are all-data only.
 
 **Final models and compute (8 Dec).** The final submissions use models trained on every photograph (T52), each family's
 seeds averaged, the two families 50/50, and the linear calibration fitted on the fold versions' out-of-fold
