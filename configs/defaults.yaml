@@ -88,7 +88,7 @@ train:
   loss: mse                  # mse | huber | bce
   target: {transform: none, k: 20.0}   # T32 none | sqrt | log: the network learns f(usability), predicts f^-1  sqrt, log MEASURED WORSE
   extra_losses: {pair_rank: 0.0, margin: 0.05, plcc: 0.0}   # T30 weights of a pairwise ranking and a correlation loss
-  sampling: null             # T33/T34 {eval_ok0: 1.0, label_power: 0.0, adv_power: 0.0, adv_file: data/work/adv.csv}  all three MEASURED WORSE; T72 {page_power: 1.0}: every page drawn equally often  MEASURED WORSE; {test_spread: true}: label-shift weights to the test labels' spread (6 Dec)
+  sampling: null             # T33/T34 {eval_ok0: 1.0, label_power: 0.0, adv_power: 0.0, adv_file: data/work/adv.csv}  all three MEASURED WORSE; T72 {page_power: 1.0}: every page drawn equally often  MEASURED WORSE; {test_spread: true}: label-shift weights to the test labels' spread (6 Dec); {bins: {width: 0.05, ratio: 0.25, target: same_steps, min_bin: 10}} alone: bins above T downsampled to T, below to n + ratio (T - n) (8 Dec, tricks.BinBalanced)
   page_pairs: null           # T73 {pairs: 4, weight: 1.0}: each batch opens with same-page pairs; their predicted label difference is learned  MEASURED WORSE
   ema: 0.0
   swa: null                  # T47 {start: 0.75, lr: 0.25}: average the weights of every epoch from this share of training on; lr floors the cosine (a factor), so the averaged epochs train at a constant rate (no lr: the 5 Dec form, an average near lr 0)

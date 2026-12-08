@@ -136,6 +136,79 @@ def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray
     return np.concatenate([w, np.full(n_pseudo, float(c.get("pseudo", 1.0)))])
 
 
+class BinBalanced(torch.utils.data.Sampler):
+    """8 Dec (user): label bins balanced toward a target per epoch, keeping the distribution's shape.
+
+    The labels fall in bins of `width`; a bin with fewer than `min_bin` photographs is merged into its
+    neighbour (one photograph must not be copied dozens of times). A bin of n photographs gets k draws
+    per epoch: T when n > T (downsampled), n + ratio (T - n) when n < T (partly upsampled; ratio 1 is
+    flat, 0 keeps the small bins as they are). `target` is T, or "same_steps": the T for which an epoch
+    has as many draws as photographs, so the steps and the cosine schedule stay those of a plain run.
+    A downsampled bin is walked through a shuffled order, T per epoch, so every photograph is still
+    used every n / T epochs; an upsampled one shows each photograph k // n times plus a rotating
+    remainder, so copies are spread evenly. Bins are counted on the rows given (the training fold's).
+    """
+
+    def __init__(self, y, width: float, ratio: float, target, min_bin: int, generator: torch.Generator):
+        y = np.asarray(y, float)
+        if not 0 < width <= 0.5 or not 0 <= ratio <= 1 or min_bin < 1:
+            raise ValueError(f"train.sampling.bins: width {width}, ratio {ratio}, min_bin {min_bin} out of range")
+        edges = np.arange(0, 1 + 1e-9, width)
+        idx = np.clip(np.digitize(y, edges[1:-1]), 0, len(edges) - 2)
+        groups = [np.flatnonzero(idx == b) for b in range(len(edges) - 1)]
+        groups = [g for g in groups if len(g)]
+        i = 0
+        while i < len(groups) and len(groups) > 1:   # merge small bins into the next (the last into the previous)
+            if len(groups[i]) < min_bin:
+                j = i + 1 if i + 1 < len(groups) else i - 1
+                groups[j] = np.sort(np.concatenate([groups[i], groups[j]]))
+                del groups[i]
+                i = 0
+            else:
+                i += 1
+        self.groups, n = groups, np.array([len(g) for g in groups], float)
+        draws = lambda t: np.where(n > t, t, n + ratio * (t - n))
+        if target == "same_steps":
+            lo, hi = 1.0, float(n.max())
+            for _ in range(60):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if draws(mid).sum() < n.sum() else (lo, mid)
+            target = hi
+        elif not (isinstance(target, (int, float)) and target >= 1):
+            raise ValueError(f"train.sampling.bins.target must be a number >= 1 or same_steps, got {target!r}")
+        self.target = float(target)
+        self.k = np.round(draws(self.target)).astype(int)
+        self.rng = np.random.default_rng(int(torch.randint(2**31 - 1, (1,), generator=generator)))
+        self.order = [self.rng.permutation(g) for g in groups]
+        self.pos = [0] * len(groups)
+
+    def _next(self, b: int, m: int) -> np.ndarray:
+        """The next m distinct photographs of bin b in its rotating shuffled order (m < its size).
+
+        When the order runs out, the photographs it still held are taken first and go to the end of the
+        next order, so no photograph is drawn twice in one epoch and every one keeps its turn."""
+        tail = self.order[b][self.pos[b]:]
+        if m <= len(tail):
+            self.pos[b] += m
+            return tail[:m]
+        rest = self.rng.permutation(np.setdiff1d(self.groups[b], tail))
+        self.order[b], self.pos[b] = np.concatenate([rest, self.rng.permutation(tail)]), m - len(tail)
+        return np.concatenate([tail, rest[:m - len(tail)]])
+
+    def epoch(self) -> np.ndarray:
+        parts = []
+        for b, (g, k) in enumerate(zip(self.groups, self.k, strict=True)):
+            q, rem = divmod(int(k), len(g))
+            parts += [g] * q + [self._next(b, rem)]
+        return self.rng.permutation(np.concatenate(parts))
+
+    def __len__(self) -> int:
+        return int(self.k.sum())
+
+    def __iter__(self):
+        return iter(self.epoch().tolist())
+
+
 class PageBatches(torch.utils.data.Sampler):
     """T73: training batches that open with `pairs` pairs of photographs of one page.
 

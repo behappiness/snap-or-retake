@@ -186,7 +186,14 @@ def main() -> None:
         ds = make_dataset(cfg, paths, targets, augment=augment)
         g = torch.Generator().manual_seed(cfg["seed"])
         sampler = None
-        if augment and t.get("sampling"):
+        bins = (t.get("sampling") or {}).get("bins")
+        if augment and bins:                        # 8 Dec: label bins balanced toward a target (tricks.BinBalanced)
+            if set(t["sampling"]) != {"bins"} or n_pseudo or pairs:
+                raise ValueError("train.sampling.bins stands alone: no other sampling weights, pseudo-labels or page pairs")
+            b = tricks.check(dict(bins), {"width", "ratio", "target", "min_bin"}, "train.sampling.bins")
+            sampler = tricks.BinBalanced(rows[TARGET].to_numpy(), float(b.get("width", 0.05)), float(b["ratio"]),
+                                         b.get("target", "same_steps"), int(b.get("min_bin", 10)), g)
+        elif augment and t.get("sampling"):
             w = tricks.sample_weights(rows, t["sampling"], n_pseudo)
             sampler = torch.utils.data.WeightedRandomSampler(torch.as_tensor(w, dtype=torch.double), len(w),
                                                              replacement=True, generator=g)

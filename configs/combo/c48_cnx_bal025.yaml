@@ -1,0 +1,5 @@
+# c48_cnx_bal025 = c32 with label-bin balancing (8 Dec, user): 0.05 bins, those above the target T downsampled to T (rotating, every
+# photograph still used), those below to n + 0.25 (T - n); T keeps the epoch at its photographs' count (same steps and
+# schedule); bins under 10 photographs merged (tricks.BinBalanced). One change; against c32, seed 42 first.
+base: c32_cnx_all2.yaml
+train: {sampling: {bins: {width: 0.05, ratio: 0.25, target: same_steps, min_bin: 10}}}
