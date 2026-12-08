@@ -99,7 +99,12 @@ def device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def autocast(dev: torch.device, enabled: bool = True):
-    """bfloat16 on a GPU that has it (Ampere and later); full precision everywhere else."""
-    on = enabled and dev.type == "cuda" and torch.cuda.is_bf16_supported()
+def autocast(dev: torch.device, enabled: bool | str = True):
+    """bfloat16 on a GPU that has it (Ampere and later); full precision everywhere else.
+
+    `enabled: fp16` (train.amp) is float16 instead, for GPUs without bfloat16 (Kaggle's T4, T56);
+    training then needs the loss scaling of src/train.py."""
+    if enabled == "fp16":
+        return torch.autocast(dev.type, dtype=torch.float16, enabled=dev.type == "cuda")
+    on = bool(enabled) and dev.type == "cuda" and torch.cuda.is_bf16_supported()
     return torch.autocast(dev.type, dtype=torch.bfloat16, enabled=on)

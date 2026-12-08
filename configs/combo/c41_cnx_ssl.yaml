@@ -1,0 +1,4 @@
+# c41 = c32_fp16 starting from the p1 backbone (T56: masked feature prediction on train + test pixels). One change;
+# against c32_fp16, same T4s, seeds and folds.
+base: c32_fp16.yaml
+model: {init_backbone: models/pretrain/p1_cnx/backbone.pt}

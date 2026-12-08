@@ -1,0 +1,8 @@
+# c32_c33_all_linear with each family's test prediction half its all-data models (3) and half its fold models (12),
+# logs/_mix_allfold.py: does adding the fold models to the all-data ones help the final ensemble (8 Dec, option a)?
+# Paired with the 0.10465 upload (all-data only) and 0.10671 (fold models only); same OOF stand-in and calibration.
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear
+test_from: {c32: data/work/allpreds/c32_allfold.csv, c33: data/work/allpreds/c33_allfold.csv}

@@ -1,0 +1,4 @@
+# c32 in float16 on a Kaggle T4 (no bfloat16 there, T56), two loader workers (two jobs share 4 CPUs): the
+# reference for c41 on the same hardware and precision. Not comparable with the 3090 runs.
+base: c32_cnx_all2.yaml
+train: {amp: fp16, num_workers: 2}

@@ -481,6 +481,15 @@ def legacy_keys(sd: dict) -> dict:
     return out
 
 
+def load_backbone(model: nn.Module, path: str | Path) -> None:
+    """T56 (model.init_backbone): every backbone starts from the state dict src/pretrain.py saved.
+
+    Strict: the pretrained backbone must be the same architecture, so a wrong file fails here."""
+    sd = torch.load(path, map_location="cpu", weights_only=True)
+    for bb in model.backbones:
+        bb.load_state_dict(sd)
+
+
 def load_checkpoint(path: str | Path) -> tuple[nn.Module, dict]:
     ck = torch.load(path, map_location="cpu", weights_only=False)
     cfg = ck["config"]

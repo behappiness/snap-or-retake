@@ -51,6 +51,7 @@ model:
   dropout: 0.0
   drop_path: 0.0
   grad_checkpointing: false
+  init_backbone: null        # T56 a backbone state dict from src/pretrain.py (<out>/backbone.pt), loaded into every backbone before training
   freeze: none
   timm_kwargs: {}
   widths: null               # smallcnn (labs)
@@ -73,7 +74,7 @@ train:
   muon_lr: 0.02
   muon_wd: 0.0
   accum: 1
-  amp: true
+  amp: true                  # true: bfloat16 where the GPU has it, else fp32 | false | fp16 (T56: GPUs without bfloat16, e.g. Kaggle's T4; loss scaling)
   channels_last: false
   num_workers: 5
   max_shift: 0
@@ -103,6 +104,15 @@ train:
   pseudo: null               # {dir: data/work/pseudo/<x>, frac: 1.0}
   save_checkpoint: true      # false: only the *_val.csv (comparison runs on a full disk; no test predictions then)
 
+pretrain:                    # T56 src/pretrain.py: masked feature prediction on train + test pixels, no labels
+  epochs: 10
+  batch_size: 16
+  lr: 1.0e-5                 # backbone; the predictor head gets 10x
+  weight_decay: 0.05
+  warmup: 0.1
+  momentum: 0.999            # the teacher's EMA of the student, per step (1.0: a frozen copy of the start)
+  mask_ratio: 0.5            # share of the last feature map's cells greyed out in the student's input
+  splits: [train, test]      # whose photographs (test pixels: allowed for self-supervision, CLAUDE.md)
 predict:
   tta: []                    # T60 for the saved validation predictions and test predictions: mirror, vflip, rot180, shift, scale  (scale MEASURED WORSE); cross (T83, alone, data.views only): every view's four flips against every other's
   tta_shift: 16              # px for `shift`

@@ -1,7 +1,7 @@
-# Experiment index (combination series, 7 Dec)
+# Experiment index (combination series, 7-8 Dec)
 
 Every run in `configs/combo/`, what it is, and its out-of-fold result against the run it builds on, from
-`scripts/compare.py` (page bootstrap, 95% interval) on 7 Dec. "Single" is the out-of-fold RMSE of one model
+`scripts/compare.py` (page bootstrap, 95% interval) on 7-8 Dec. "Single" is the out-of-fold RMSE of one model
 averaged over seeds; "ens" is the seeds' ensemble. A diff inside its interval's reach of zero is "no effect shown".
 Earlier single-trick screening (T01-T83) is in TRICKS.md; full-size runs before the combination are in EXPERIMENTS.md.
 
@@ -56,7 +56,7 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c17_layerdecay | c19 | layer decay 0.85 (seed 42) | | 0.1105 | +0.0130 [+0.0083, +0.0173] | +0.0122 | | rejected |
 | c18_testspread | c19 | label-shift weights (fold 0) | | | +0.0168 (fold 0) | | | rejected |
 | c21_photoonly | c19 | photo view only (seed 42) | | 0.1144 | +0.0169 [+0.0119, +0.0219] | +0.0145 | | rejected |
-| c22_dinov2 | c19 | DINOv2 ViT-B/14 at 644 px (seed 42) | ViT-B DINOv2 | 0.1003 | +0.0028 [−0.0004, +0.0059] | +0.0020 | | seeds 1 2 queued |
+| c22_dinov2 | c19 | DINOv2 ViT-B/14 at 644 px (seed 42) | ViT-B DINOv2 | 0.1003 | +0.0028 [−0.0004, +0.0059] | +0.0020 | | dropped 8 Dec (blend weight 0.01 next to c32 + c33; seeds 1 2 removed from the queue) |
 | c23_flips | c19 | train flips | | 0.0990 | −0.0018 [−0.0041, +0.0004] | −0.0018 | | kept |
 | c23_tta_flips4 | c19_tta_flips4 | train flips + TTA flips4 | | 0.0988 | +0.0000 [−0.0016, +0.0017] | +0.0004 | | kept (no extra) |
 | c24_lowp_frame | c19 | p05 (whole photo when unsure) | | 0.0998 | −0.0010 [−0.0024, +0.0005] | −0.0009 | | kept |
@@ -71,23 +71,50 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c29_cnx_all | c19_tta_flips4 | c19 + masks v5 + p05 + train flips + TTA flips4 | CNX-T DINOv3 | 0.0980 | −0.0008 [−0.0024, +0.0009] | −0.0001 | | kept |
 | c29_oofeval | c29 | c29's weights scored on the oof views | | 0.0981 | +0.0001 [−0.0002, +0.0004] | −0.0000 | | reference for c30 |
 | c29_tta_cross | c29 | TTA: each view flipped on its own (16 pairs) | | 0.0980 | −0.0000 [−0.0000, +0.0000] | +0.0000 | | no effect |
+| c31_tta_cross | c31 | the same on c31 (views trained with shared flips) | | 0.0987 | +0.0000 [−0.0000, +0.0000] | +0.0000 | | no effect: under a linear head the views' contributions add, so crossing their flips changes nothing |
 | c30_cnx_oofviews | c29_oofeval | c29 trained on the oof views | | 0.0976 | −0.0005 [−0.0015, +0.0004] | −0.0011 [−0.0022, −0.0000] | | kept |
 | c31_cnx_matched | c29 | views share their flips in training | | 0.0987 | +0.0007 [−0.0004, +0.0021] | +0.0011 | | dropped |
 | **c32_cnx_all2** | c29 | + 18 epochs + rect view 1086 x 768 | CNX-T DINOv3 | **0.0939** | **−0.0041 [−0.0062, −0.0019]** | **−0.0050** | 0.11097 | **best single** |
-| **c33_vitb_all2** | c28 | + 18 epochs + rect view 1088 x 768 | ViT-B DINOv3 | **0.0923** | **−0.0047 [−0.0073, −0.0025]** | −0.0044 | | **best single** (ens 0.0914; vs c32 −0.0017 [−0.0057, +0.0023]) |
+| **c33_vitb_all2** | c28 | + 18 epochs + rect view 1088 x 768 | ViT-B DINOv3 | **0.0923** | **−0.0047 [−0.0073, −0.0025]** | −0.0044 | 0.10963 | **best single** (ens 0.0914; vs c32 −0.0017 [−0.0057, +0.0023]) |
 | c32_oofeval | c32 | c32's weights scored on the oof views | | 0.0942 | +0.0003 [−0.0001, +0.0008] | +0.0002 | | reference for c34 |
 | c34_cnx_all3 | c32_oofeval | c32 trained on the oof views | CNX-T DINOv3 | 0.0947 | +0.0005 [−0.0004, +0.0014] | +0.0003 | | no effect (oof views: c30 −0.0005, c34 +0.0005) |
 | c35_cnx_photo1024 | c32 | photo view 1024 x 1024 | CNX-T DINOv3 | 0.0967 | +0.0028 [+0.0019, +0.0038] | +0.0039 | | worse |
-| c36_cnx_rect1448 | c32 | rect view 1448 x 1024 | CNX-T DINOv3 | | | | | queued |
+| c36_cnx_rect1448 | c32 | rect view 1448 x 1024 | CNX-T DINOv3 | 0.0951 | +0.0012 [−0.0001, +0.0024] | +0.0007 [−0.0005, +0.0020] | | dropped (worse on every score, ensemble 0.0938 vs 0.0928) |
+| c32_rerun | c32 | c32 fold 0 seed 42 trained again, same GPU and code | CNX-T DINOv3 | 0.0936 (fold 0) | predictions identical to c32's | | | determinism check: a run repeats bit for bit |
+| c39_cnx_bright05 | c32 | brightness 0.95-1.05 instead of 0.9-1.1 (fold 0, seed 42 only) | CNX-T DINOv3 | 0.0942 (fold 0) | +0.0006 [−0.0017, +0.0027] (10 pages) | | | no effect shown; 0.9-1.1 stays |
 | h32_lr3e5 | c32 | lr 3e-5 | | 0.0956 | +0.0017 [+0.0003, +0.0031] | +0.0019 | | worse |
-| h32_dp0 | c32 | drop-path 0 | | | | | | queued |
-| h33 lr 3e-5, 8e-5 / layer decay 0.65, 0.85 | c33 | sweep (gate passed: c33 vs c14 flips4 −0.0043 [−0.0071, −0.0016]) | | | | | | running / queued |
-| c12_drop0-5 (nest) | c12 | T52 nested check: does training on more photographs help | | | | | | running |
-| c9_4fold | c9 | c9 (with pseudo-labels) on 4 folds | | | | | | queued |
+| h32_dp0_b8 | c32 | drop-path 0, on the RTX 3070 (batch 8 x accum 2: other random draws, as a seed change) | CNX-T DINOv3 | | | | | after the 3070's all-data seeds (8 Dec ~21:40), staged at +0.003 |
+| h33_lr3e5 | c33 | lr 3e-5 (seed 42) | ViT-B DINOv3 | 0.0990 | +0.0059 (seed 42) | | | rejected |
+| h33 lr 8e-5 / layer decay 0.65, 0.85 | c33 | sweep (gate passed: c33 vs c14 flips4 −0.0043 [−0.0071, −0.0016]) | | | | | | queued (after c40, c42) |
+| c12_drop0-5 (nest) | c12 | T52 nested check: does training on more photographs help | | | drop-fold ensemble +0.0066 [+0.0023, +0.0112] vs 3 full-data seeds | | | done: final models are trained on every photograph |
+| c9_4fold | c9 | c9 (with pseudo-labels) on 4 folds | | | | | | removed from the queue 8 Dec (user) |
+| c37_cnx_pseudo | c32 | + pseudo-labels from the c32 + c33 calibrated blend (T55, `pseudo/c32c33_cal`) | CNX-T DINOv3 | | | | | running (seed 42) |
+| c38_cnx_ep24 | c32 | 24 epochs | CNX-T DINOv3 | | | | | running (seed 42) |
+| c40_vitb_ep24 | c33 | 24 epochs | ViT-B DINOv3 | | | | | queued |
+| c42_cnx_maskch | c32 | page mask as a second input channel (T12) | CNX-T DINOv3 | | | | | queued |
+| c32_tta_shift, c33_tta_shift | c32, c33 | test-time ±16 px shifts added to the four flips (T60), re-predicted | | | | | | running |
+| c32_fp16, c41_cnx_ssl | c32 | on Kaggle T4s in float16: c32, and c32 from the p1 backbone (T56 masked feature prediction on train + test pixels) | CNX-T DINOv3 | | | | | Kaggle (smoke test first) |
+| c7_rectv4m3 | | config only (5 Dec), never run | | | | | | empty folder |
+
+## All-data models (T52: every photograph, no OOF; judged by their fold versions)
+
+| folder | config | seeds | test predictions | used in |
+|---|---|---|---|---|
+| c32_all | c32_cnx_all2 | 42 1 2 | `data/work/allpreds/c32_all.csv` | c32_c33_all_linear (0.10465) |
+| c33_all | c33_vitb_all2 | 42 1 2 | `data/work/allpreds/c33_all.csv` | c32_c33_all_linear (0.10465) |
+| c32_all_3070 | c32_cnx_all2_b8 (batch 8 x accum 2, RTX 3070) | 3 4 5 | `allpreds/c32_all_3070.csv` (~21:40) | for the final ConvNeXt group |
 
 ## Blends (uploads)
 
 | blend | members | OOF ens | public |
 |---|---|---|---|
 | c32 + c14 flips4, 50/50 | c32, c14_tta_flips4 | 0.0895 | 0.10752 |
-| c32 + c14 flips4, 50/50, nested linear calibration | c32, c14_tta_flips4 | 0.0904 | **0.10652** (best so far) |
+| c32 + c14 flips4, 50/50, nested linear calibration | c32, c14_tta_flips4 | 0.0904 | 0.10652 |
+| c32 + c33, 50/50, nested linear calibration (8 Dec) | c32, c33 fold models | 0.0882 (calibrated) | 0.10671 (predicted 0.1058) |
+| c33 alone (8 Dec) | c33 fold models | 0.0914 | 0.10963 (predicted 0.1093) |
+| c32 + c33 all-data, 50/50, linear calibration from the fold versions (8 Dec) | c32_all, c33_all | 0.0882 (fold stand-in) | **0.10465** (predicted 0.1059; best so far) |
+| built, not uploaded: c32_c33_all_lintest | c32_all, c33_all; calibration weighted to the test labels' spread (T84) | 0.0888 | predicted 0.1055 |
+| built, not uploaded: c32_c33_allfold_linear | half all-data, half fold models per family | 0.0882 (fold stand-in) | predicted 0.1058 |
+
+Single uploads with their public score are in the tables above; every upload, its hypothesis and its predicted score
+are rows of `reports/submissions.csv`.

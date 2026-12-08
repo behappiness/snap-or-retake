@@ -1,0 +1,5 @@
+# c40 = c33 trained 24 epochs (same warmup share and cosine to zero, stretched), 8 Dec (user: after c38). 12 -> 18
+# epochs was one of the two largest gains of the 4-fold series (c32, c33), and the validation curves still end at
+# their minimum; c38 tests the same on the ConvNeXt-T. One change; against c33
+base: c33_vitb_all2.yaml
+train: {epochs: 24}

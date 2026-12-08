@@ -60,7 +60,7 @@ from src.data import (
 from src.degrade import degrade, ranking_loss
 from src.evaluate import decode, predict, rmse, to_device
 from src.loss import loss_fn
-from src.model import build_model
+from src.model import build_model, load_backbone
 from src.optim import lr_at, param_groups, param_groups_lr
 
 
@@ -245,6 +245,8 @@ def main() -> None:
         model.in_std[grey].fill_(std)
     if aux_cols:
         model.set_aux(len(aux_cols))
+    if cfg["model"].get("init_backbone"):           # T56: a self-supervised continued pretraining
+        load_backbone(model, cfg["model"]["init_backbone"])
     if t.get("init_from"):                          # T50: start from an earlier run's weights
         tricks.init_from(model, t["init_from"], a.fold, cfg["seed"])
     model.to(dev)
@@ -266,6 +268,13 @@ def main() -> None:
     accum = int(t.get("accum", 1))
     if sam and accum != 1:
         raise ValueError("train.sam needs accum: 1")
+    if t["amp"] not in (True, False, "fp16"):
+        raise ValueError(f"train.amp must be true, false or fp16, got {t['amp']!r}")
+    if t["amp"] == "fp16" and (sam or t.get("optimizer", "adamw") != "adamw" or t.get("lp_epochs", 0)):
+        raise ValueError("train.amp fp16 (T56) is for plain AdamW training: not with sam, muon or lp_epochs")
+    # T56: float16 needs its loss scaled against underflow; disabled (bf16 / fp32), the scaler passes
+    # the loss through and step() is the optimiser's own, so those runs are unchanged
+    scaler = torch.amp.GradScaler(dev.type, enabled=t["amp"] == "fp16")
     if mixup and pairs:
         raise ValueError("train.mixup cannot be combined with train.page_pairs (it moves the pairs' labels)")
     if mixup and aux_cols:
@@ -420,7 +429,7 @@ def main() -> None:
             # The forward pass in bfloat16 where the GPU supports it (faster,
             # half the memory); the loss in full precision.
             loss, logit = step_loss(x, y, ya)
-            (loss / accum).backward()
+            scaler.scale(loss / accum).backward()
             losses.append(float(((decode(model, logit.detach()) - y) ** 2).mean()))
             if it % accum:
                 continue
@@ -431,8 +440,12 @@ def main() -> None:
                 sam.descend(model)
             # Clipping the gradient norm at 1 stops a single bad batch from
             # making a huge step; in a normal step it does nothing.
+            for o in opts:
+                scaler.unscale_(o)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            for o in opts:
+                scaler.step(o)
+            scaler.update()
             sched.step()
             opt.zero_grad(set_to_none=True)
             if ema is not None:
@@ -452,6 +465,8 @@ def main() -> None:
         # computed after the epoch on every photograph of the held-out fold.
         row = {"epoch": epoch, "train_rmse": math.sqrt(np.mean(losses)),
                "seconds": round(time.time() - start)}
+        if not math.isfinite(row["train_rmse"]):       # e.g. a float16 overflow (T56): stop, do not save it
+            raise SystemExit(f"epoch {epoch}: the training loss is not finite")
         if val_dl is not None:
             row["val_rmse"] = rmse(va[TARGET], predict(ema or model, val_dl, t["amp"]))
         if inner_dl is not None:

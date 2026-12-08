@@ -1,0 +1,4 @@
+# h32_dp0 on the 8 GB RTX 3070 (8 Dec, user): batch 8 x accum 2 as c32_cnx_all2_b8. Two changes against c32:
+# drop_path 0 and the 3070's batching (same 16 photographs per step, other augmentation and drop-path draws).
+base: h32_dp0.yaml
+train: {batch_size: 8, accum: 2}

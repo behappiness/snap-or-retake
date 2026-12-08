@@ -1,0 +1,6 @@
+# c42 = c32 + the page mask as a second input channel (T12: -0.0010, P 0.86 on the single-view ConvNeXt, 5 Dec; never
+# on the current recipe). The new input weights start at zero, so the network is c32's at step 0. Photo view: the
+# SAM page mask (moved with the page by bgaug); rect view: page_mask full, so its channel is all page. 8 Dec (user).
+# One change; against c32
+base: c32_cnx_all2.yaml
+data: {extra_channels: [mask]}

@@ -1,0 +1,5 @@
+# p1 = T56 continued pretraining of c32's backbone (DINOv3 ConvNeXt-T) on the train and test photographs, both
+# views, c32's augmentation, no labels (src/pretrain.py; defaults: 10 epochs, lr 1e-5, mask 0.5, momentum 0.999).
+# fp16 for Kaggle's T4 (8 Dec, user: test pretraining on Kaggle). Fine-tuned as c41 against c32_fp16.
+base: ../combo/c32_cnx_all2.yaml
+train: {amp: fp16, num_workers: 2}

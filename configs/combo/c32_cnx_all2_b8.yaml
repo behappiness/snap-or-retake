@@ -1,0 +1,5 @@
+# c32 for the 8 GB RTX 3070 (8 Dec): batch 8 with 2 accumulation steps, the same 16 photographs per optimizer step
+# and the same schedule (train.py counts steps per accum). ConvNeXt uses LayerNorm, so the gradient is the same sum;
+# only the drop-path and augmentation draws differ. For extra all-data seeds of the final ensemble.
+base: c32_cnx_all2.yaml
+train: {batch_size: 8, accum: 2}
