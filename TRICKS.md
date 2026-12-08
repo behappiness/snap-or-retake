@@ -277,6 +277,10 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
   range [0.079, 0.998]. The pipeline is sound; the teacher was the problem (views11 OOF 0.1031, weaker than every
   current student). c15 (views11_cal on c9_4fold) is retired: its base is three steps behind. c37 = c32 with
   pseudo-labels from the c32 + c33 calibrated blend (`pseudo/c32c33_cal`, teacher 0.0882 vs student 0.0939).
+- **T64 stacking (8 Dec, `logs/_stack.py`), nested by fold on c32 + c33 out of fold:** the 50/50 mean with its linear
+  map 0.0882; ridge on the two predictions 0.0886; ridge + the page ranker's p and the models' disagreement 0.0884;
+  boosted trees on the same 0.0905. Nothing beats the fixed blend; stacking is dropped. c22 (DINOv3 blend weight 0.01,
+  0.0885 vs 0.0884) and c9_4fold were removed from the queue (user).
 
 ## Audit of the applied tricks (6 Dec)
 
