@@ -82,6 +82,25 @@ def load_config(path: str | Path = ROOT / "configs" / "reference.yaml") -> dict:
     return cfg
 
 
+def same_config(old: dict, new: dict) -> bool:
+    """A run folder's saved config against a freshly resolved one (scripts/run.py before resuming).
+
+    Keys added to defaults.yaml after the folder was saved are missing from `old`; at their default value
+    they change nothing (every new switch defaults to off), so they do not make the configs differ."""
+    defaults = _read(DEFAULTS)
+
+    def strip(o, n, d):
+        if not isinstance(n, dict):
+            return n
+        out = {}
+        for k, v in n.items():
+            if k not in o and isinstance(d, dict) and k in d and v == d[k]:
+                continue
+            out[k] = strip(o.get(k, {}) if isinstance(o, dict) else {}, v, d.get(k) if isinstance(d, dict) else None)
+        return out
+    return old == strip(old, new, defaults)
+
+
 def save_config(cfg: dict, path: str | Path) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:

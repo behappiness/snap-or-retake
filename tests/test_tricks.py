@@ -260,3 +260,16 @@ def test_test_preds_uses_a_repredict_folders_source_and_only_its_predict_setting
     assert source_of(tta) == (src, {"tta": ["mirror", "vflip"]})
     with pytest.raises(SystemExit):
         source_of(other)
+
+
+def test_a_saved_config_matches_when_only_new_default_keys_were_added():
+    """scripts/run.py resumes a folder saved before a switch existed, but not one with another setting."""
+    from src.config import load_config, same_config
+    new = load_config("configs/combo/c32_cnx_all2.yaml")
+    new.pop("seed", None)
+    old = {k: v for k, v in new.items() if k != "pretrain"}
+    old["model"] = {k: v for k, v in new["model"].items() if k != "init_backbone"}
+    assert same_config(old, new)
+    changed = {**new, "model": {**new["model"], "init_backbone": "x.pt"}}
+    assert not same_config(old, changed)
+    assert not same_config({**old, "train": {**old["train"], "epochs": 24}}, new)

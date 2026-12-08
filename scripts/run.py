@@ -32,7 +32,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.config import load_config, save_config
+from src.config import load_config, same_config, save_config
 from src.results import paired_rmse, scores
 
 
@@ -64,7 +64,7 @@ def main() -> None:
     resolved.pop("seed", None)
     if saved.exists() and not a.force:
         old = yaml.safe_load(saved.read_text())
-        if old != resolved:
+        if not same_config(old, resolved):
             raise SystemExit(f"{saved} differs from {a.config}: another experiment lives there (--force to mix)")
     save_config(resolved, saved)
     if a.ref:
