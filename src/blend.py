@@ -10,6 +10,9 @@ A blend is a yaml file (configs/blends/*.yaml):
     caruana_iters: 50             # greedy forward selection with replacement (Caruana et al. 2004)
     calibrate: null               # null | linear | isotonic (T61), fitted on the out-of-fold rows
     test_dir: data/work/testpreds # <folder name>.csv with a `mean` column (scripts/test_preds.py)
+    test_from: {photo: data/work/allpreds/x_all.csv}   # T52: a group's test predictions from models trained on
+                                  # every photograph (logs/all_data.sh); its weights and calibration still come
+                                  # from the group's fold models out of fold, which stand in for them
 
 Units of blending are the groups (a folder outside any group can be its own
 group of one). Learned weights and calibration are scored honestly: for fold
@@ -29,7 +32,7 @@ import yaml
 from src.results import load_oof, oof_mean
 
 METHODS = ("fixed", "mean", "caruana", "nnls", "rank")
-KEYS = {"groups", "method", "weights", "caruana_iters", "calibrate", "test_dir"}
+KEYS = {"groups", "method", "weights", "caruana_iters", "calibrate", "test_dir", "test_from"}
 
 
 def _rmse(p, y) -> float:
@@ -117,6 +120,9 @@ class Blend:
             raise SystemExit(f"blend.method must be one of {METHODS}, got {self.method!r}")
         self.cal = c.get("calibrate")
         self.test_dir = Path(c.get("test_dir", "data/work/testpreds"))
+        self.test_from = {g: Path(f) for g, f in (c.get("test_from") or {}).items()}
+        if set(self.test_from) - set(self.groups):
+            raise SystemExit(f"blend.test_from: {sorted(set(self.test_from) - set(self.groups))} are not groups")
 
     @classmethod
     def from_yaml(cls, path) -> Blend:
@@ -171,6 +177,11 @@ class Blend:
             self.fit_all()
         cols = {}
         for g, fs in self.groups.items():
+            if g in self.test_from:
+                if column != "mean":
+                    raise SystemExit(f"blend.test_from has no fold columns ({column}): all-data models saw every fold")
+                cols[g] = pd.read_csv(self.test_from[g]).set_index("image_id")["usability"]
+                continue
             parts = []
             for f in fs:
                 p = self.test_dir / f"{f.name}.csv"

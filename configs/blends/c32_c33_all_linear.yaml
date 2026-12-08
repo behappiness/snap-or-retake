@@ -1,0 +1,8 @@
+# c32 and c33 trained on every photograph (logs/all_data.sh, seeds 42 1 2 each), 50/50, with the linear calibration
+# fitted on their fold versions' out-of-fold rows (T52: the nested check favours all-data models, +0.0066 [+0.0023,
+# +0.0112] for the drop-fold ensemble). Its OOF is the fold versions' (c32_c33_linear, 0.0882): the stand-in
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear
+test_from: {c32: data/work/allpreds/c32_all.csv, c33: data/work/allpreds/c33_all.csv}

@@ -11,7 +11,7 @@ import pytest
 import torch
 from torch import nn
 
-from src.blend import Calibrator, combine, weights_for
+from src.blend import Blend, Calibrator, combine, weights_for
 from src.config import load_config, validate
 from src.evaluate import tta_views
 from src.finetune import LoRALinear, apply_finetune
@@ -128,6 +128,20 @@ def test_blend_weights_sum_to_one():
     X, y = rng.random((100, 3)), rng.random(100)
     for m in ("mean", "nnls", "caruana"):
         assert weights_for(m, X, y, ["a", "b", "c"], {}).sum() == pytest.approx(1.0)
+
+
+def test_blend_test_from_reads_all_data_predictions(tmp_path):
+    """T52: a group's test predictions come from its all-data models; weights and calibration stay out of fold."""
+    import pandas as pd
+    csv = tmp_path / "x_all.csv"
+    pd.DataFrame({"image_id": ["a", "b"], "usability": [0.2, 0.9]}).to_csv(csv, index=False)
+    b = Blend({"groups": {"x": ["models/none"]}, "method": "fixed", "weights": {"x": 1.0}, "test_from": {"x": str(csv)}})
+    b.w, b.names, b.ref, b.calibrator = np.array([1.0]), ["x"], np.zeros((1, 1)), Calibrator(None).fit(np.zeros(2), np.zeros(2))
+    assert b.test().to_dict() == {"a": 0.2, "b": 0.9}
+    with pytest.raises(SystemExit):
+        b.test("fold0")
+    with pytest.raises(SystemExit):
+        Blend({"groups": {"x": ["m"]}, "test_from": {"y": str(csv)}})
 
 
 def test_calibrator_none_is_identity():
