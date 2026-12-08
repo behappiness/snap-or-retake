@@ -96,6 +96,11 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c33_tta_shift | c33 | the same on the ViT | | 0.0926 | +0.0003 [+0.0000, +0.0006] | +0.0003 [+0.0001, +0.0006] | | worse |
 | c32_fp16, c41_cnx_ssl | c32 | on Kaggle T4s in float16: c32, and c32 from the p1 backbone (T56 masked feature prediction on train + test pixels) | CNX-T DINOv3 | | | | | Kaggle (smoke test first) |
 | c7_rectv4m3 | | config only (5 Dec), never run | | | | | | empty folder |
+| c46_r50_arniqa | c32 | ResNet-50 from ARNIQA's quality-aware encoder (user: allowed), lr 1e-4 | ResNet-50 IQA | | | | | 3070, seed 42 (skip the rest at +0.02) |
+| c47_r50_contrique | c32 | ResNet-50 from CONTRIQUE's encoder, lr 1e-4 | ResNet-50 IQA | | | | | 3070, seed 42 |
+| c43_cnx_small_dinov3 | c32 | DINOv3 ConvNeXt-S | CNX-S DINOv3 | | | | | 3070, seed 42 |
+| c44_cnx_small_in22k | c32 | ImageNet-22k ConvNeXt-S, lr 1e-4, drop path 0.2 | CNX-S IN22k | | | | | 3070, seed 42 |
+| c45_cnx_base_dinov3 | c32 | DINOv3 ConvNeXt-B | CNX-B DINOv3 | | | | | Kaggle T4, seed 42 |
 
 ## All-data models (T52: every photograph, no OOF; judged by their fold versions)
 

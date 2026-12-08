@@ -1,0 +1,4 @@
+# c45 = c32 with the DINOv3 ConvNeXt-B (the largest ConvNeXt; for Kaggle's 16 GB T4s). Seed 42 first; seeds 1-2 only
+# if within 0.02 of c32.
+base: c32_cnx_all2.yaml
+model: {name: convnext_base.dinov3_lvd1689m}

@@ -1,0 +1,3 @@
+# c47 = c46 with CONTRIQUE's encoder (authors' release, scripts/iqa_backbone.py); everything else as c46.
+base: c46_r50_arniqa.yaml
+model: {init_backbone: data/work/iqa/contrique_resnet50.pt}

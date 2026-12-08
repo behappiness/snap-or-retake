@@ -1,0 +1,7 @@
+# c46 = c32's recipe (all its tricks) with a ResNet-50 (the timm name with its tag: a bare `resnet50` would build the
+# lab-6 torchvision model, src/model.py) initialised from ARNIQA's quality-aware encoder (8 Dec, user:
+# image-quality models allowed; scripts/iqa_backbone.py). lr 1e-4: a supervised-style CNN trains at 1e-4..3e-4 in our
+# runs (EXPERIMENTS rows 2, 6); DINOv3's 2e-5 is its own. Seed 42 first; seeds 1-2 only if within 0.02 of c32.
+base: c32_cnx_all2.yaml
+model: {name: resnet50.a1_in1k, pretrained: false, init_backbone: data/work/iqa/arniqa_resnet50.pt}
+train: {lr: 1.0e-4}

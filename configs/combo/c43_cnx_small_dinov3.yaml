@@ -1,0 +1,4 @@
+# c43 = c32 with the DINOv3 ConvNeXt-S (same pretraining, more capacity; c13 +0.0036 on seed 42 was on c19's older
+# recipe). Every other setting is c32's. Seed 42 first; seeds 1-2 only if within 0.02 of c32 (user, 8 Dec).
+base: c32_cnx_all2.yaml
+model: {name: convnext_small.dinov3_lvd1689m}

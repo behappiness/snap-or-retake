@@ -1,0 +1,3 @@
+# c47_r50_contrique on the 8 GB RTX 3070: batch 8 x accum 2 (as c32_cnx_all2_b8)
+base: c47_r50_contrique.yaml
+train: {batch_size: 8, accum: 2}
