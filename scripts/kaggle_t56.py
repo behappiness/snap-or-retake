@@ -9,6 +9,8 @@ dataset, deleted after the competition). MODE is set at push time:
          c32_fp16 (GPU 1). Checks the setup, memory and speed.
   full   GPU 0: p1 pretraining, then c41 folds 0-3; GPU 1: c32_fp16 folds 0-3; seed 42, as src.train runs them.
 
+With one GPU (another accelerator) the two plans run one after the other.
+
 Everything a run writes goes to /kaggle/working/out (models/ and logs/), so a timed-out session keeps the
 finished folds.
 """
@@ -75,15 +77,19 @@ def main() -> None:
         (W / "configs/combo/smoke_c32.yaml").write_text("base: c32_fp16.yaml\ntrain: {epochs: 1}\n")
         pre = "python -m src.pretrain --config configs/pretrain/p1_cnx.yaml --out models/pretrain/p1_cnx --max-steps 30"
         one = "python -m src.train --fold 0 --config configs/combo/smoke_{}.yaml --seed {} --out models/smoke_{}"
-        jobs = [lane(0, [pre, one.format("c41", SEED, "c41")], env, "gpu0.log"),
-                lane(1, [one.format("c32", SEED, "c32")], env, "gpu1.log")]
+        plans = [[pre, one.format("c41", SEED, "c41")], [one.format("c32", SEED, "c32")]]
     elif MODE == "full":
-        jobs = [lane(0, ["python -m src.pretrain --config configs/pretrain/p1_cnx.yaml --out models/pretrain/p1_cnx",
-                         *folds("configs/combo/c41_cnx_ssl.yaml", "models/combo/c41_cnx_ssl")], env, "gpu0.log"),
-                lane(1, folds("configs/combo/c32_fp16.yaml", "models/combo/c32_fp16"), env, "gpu1.log")]
+        plans = [["python -m src.pretrain --config configs/pretrain/p1_cnx.yaml --out models/pretrain/p1_cnx",
+                  *folds("configs/combo/c41_cnx_ssl.yaml", "models/combo/c41_cnx_ssl")],
+                 folds("configs/combo/c32_fp16.yaml", "models/combo/c32_fp16")]
     else:
         raise SystemExit(f"MODE must be smoke or full, got {MODE!r}")
-    codes = [j.wait() for j in jobs]
+    import torch
+    if torch.cuda.device_count() >= 2:                  # T4 x2: the two plans side by side
+        jobs = [lane(k, cmds, env, f"gpu{k}.log") for k, cmds in enumerate(plans)]
+        codes = [j.wait() for j in jobs]
+    else:                                               # one GPU: one plan after the other
+        codes = [lane(0, cmds, env, f"gpu{k}.log").wait() for k, cmds in enumerate(plans)]
     for log in ("gpu0.log", "gpu1.log"):
         sh(f"grep -v -i warn logs/{log} | tail -40")
     sh("nvidia-smi --query-gpu=memory.used --format=csv; ls -R models | head -60")
