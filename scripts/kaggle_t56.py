@@ -44,16 +44,15 @@ def setup() -> dict:
                 f.extractall(W, filter="data")
         elif len(trees) == 1 and name == "code.tar":
             sh(f"cp -r {trees[0]}/. {W}/")
-        elif len(trees) == 1:       # the photographs read-only (training writes under models/); the weights
-            (W / "data").symlink_to(Path(trees[0]) / "data")      # copied: the hub may write lock files
-            sh(f"cp -r {trees[0]}/.cache {W}/")
+        elif len(trees) == 1:       # the photographs read-only (training writes under models/)
+            (W / "data").symlink_to(Path(trees[0]) / "data")
         else:
             raise SystemExit(f"{name}: no tar and {len(trees)} unpacked trees under /kaggle/input")
     for d in ("models", "logs"):
         (OUT / d).mkdir(parents=True, exist_ok=True)
         (W / d).symlink_to(OUT / d)
-    env = dict(os.environ, PYTHONPATH=str(W), HF_HOME=str(W / ".cache/huggingface"), HF_HUB_OFFLINE="1",
-               WANDB_MODE="disabled")
+    # pretrained weights from the hub (public, internet on): the uploaded cache's symlinks do not survive a dataset
+    env = dict(os.environ, PYTHONPATH=str(W), HF_HOME="/tmp/hf", WANDB_MODE="disabled")
     sh("python -c 'import torch, timm; print(torch.__version__, timm.__version__, torch.cuda.device_count())'")
     return env
 
