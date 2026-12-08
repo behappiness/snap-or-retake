@@ -1,0 +1,5 @@
+# p2 = T56 continued pretraining of c33's backbone (DINOv3 ViT-B/16) on the train and test photographs, both views,
+# c33's augmentation, no labels; 6 epochs (Kaggle T4, CPU-bound at ~9 s a step). fp16 for the T4. 8 Dec.
+base: ../combo/c33_vitb_all2.yaml
+train: {amp: fp16, num_workers: 2}
+pretrain: {epochs: 6}

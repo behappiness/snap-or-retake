@@ -8,6 +8,8 @@ dataset, deleted after the competition). MODE is set at push time:
   smoke  30 pretraining steps, then one fine-tuning epoch of c41 from that backbone (GPU 0); one epoch of
          c32_fp16 (GPU 1). Checks the setup, memory and speed.
   full   GPU 0: p1 pretraining, then c41 folds 0-3; GPU 1: c32_fp16 folds 0-3; seed 42, as src.train runs them.
+  pretrain  GPU 0: p1 (ConvNeXt-T, 10 epochs); GPU 1: p2 (ViT-B, 6 epochs); the backbones are fine-tuned on our
+            GPUs (smoke, 8 Dec: a T4 epoch took 480-790 s against ~70 s on a 3090).
 
 With one GPU (another accelerator) the two plans run one after the other.
 
@@ -81,8 +83,11 @@ def main() -> None:
         plans = [["python -m src.pretrain --config configs/pretrain/p1_cnx.yaml --out models/pretrain/p1_cnx",
                   *folds("configs/combo/c41_cnx_ssl.yaml", "models/combo/c41_cnx_ssl")],
                  folds("configs/combo/c32_fp16.yaml", "models/combo/c32_fp16")]
+    elif MODE == "pretrain":                   # T4s are CPU-bound (~9x a 3090): pretrain here, fine-tune at home
+        plans = [["python -m src.pretrain --config configs/pretrain/p1_cnx.yaml --out models/pretrain/p1_cnx"],
+                 ["python -m src.pretrain --config configs/pretrain/p2_vit.yaml --out models/pretrain/p2_vit"]]
     else:
-        raise SystemExit(f"MODE must be smoke or full, got {MODE!r}")
+        raise SystemExit(f"MODE must be smoke, full or pretrain, got {MODE!r}")
     import torch
     if torch.cuda.device_count() >= 2:                  # T4 x2: the two plans side by side
         jobs = [lane(k, cmds, env, f"gpu{k}.log") for k, cmds in enumerate(plans)]
