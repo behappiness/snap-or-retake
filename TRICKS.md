@@ -260,6 +260,23 @@ on c19 (no pseudo-labels, 4 folds), one change per config (`configs/combo/h*.yam
   against c29 and c28. Both were picked on these folds after about ten tries, so the gain c32/c33 show is
   optimistic (winner's curse); each must not be worse on the calibrated score. The sweeps move onto them (h32,
   h33; 18 epochs is no longer a sweep).
+- **8 Dec.** c33 (c28 + 18 epochs + rect 1088 x 768) 0.0923 vs c28 0.0969: −0.0047 [−0.0073, −0.0025], the best single
+  model (ensemble 0.0914). c34 (c32 on the out-of-fold views) +0.0005 [−0.0004, +0.0014] against c32 on the same views:
+  the out-of-fold views do nothing (c30 −0.0005), not carried to the ViT. c35 (photo view 1024 px) +0.0028 [+0.0019,
+  +0.0038]: worse. h32 lr 3e-5 +0.0017 [+0.0003, +0.0031]: worse. Sweeps now stop after seed 42 at +0.003 (user: stop
+  the bad ones). Next: c36 (rect view 1448 x 1024).
+- **T52 nested check (8 Dec, `logs/_nested.py`):** on validation folds 0 and 1 of the 6-fold split (20 pages, 706
+  photographs), c12 trained on all five training folds (seed 7) 0.1005, its three seeds averaged 0.0994; the mean of the
+  five drop-fold models (each on four folds, seed 7) 0.1060, one of them alone 0.1145. Drop-fold ensemble minus the
+  three full-data seeds: +0.0066 [+0.0023, +0.0112]. More pages beat more models; the drop-fold models also take
+  fewer optimiser steps (same epochs, fewer photographs), part of the same cost. So the final models are trained on
+  every photograph: c32_all and c33_all (`logs/all_data.sh`, seeds 42 1 2; no OOF, judged by their fold versions).
+- **T55 audit, again (8 Dec):** `teacher_fold` refuses a student fold that spans teacher folds, the 4-fold student and
+  teacher share `group_strict` 4, and `Blend.fit_all(exclude_fold)` fits weights and calibration without the
+  student's fold: no path from a student's validation labels to its pseudo-labels. views11_cal: spread 0.224 → 0.255,
+  range [0.079, 0.998]. The pipeline is sound; the teacher was the problem (views11 OOF 0.1031, weaker than every
+  current student). c15 (views11_cal on c9_4fold) is retired: its base is three steps behind. c37 = c32 with
+  pseudo-labels from the c32 + c33 calibrated blend (`pseudo/c32c33_cal`, teacher 0.0882 vs student 0.0939).
 
 ## Audit of the applied tricks (6 Dec)
 

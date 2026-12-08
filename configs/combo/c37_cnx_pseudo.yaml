@@ -1,0 +1,7 @@
+# c37 = c32 with calibrated pseudo-labels from the c32 + c33 blend (8 Dec, after the T55 audit): the old views11
+# teacher (OOF 0.1031) was weaker than its students, and pseudo-labels from it hurt (c12 vs c9: -0.0028 without). This
+# teacher is stronger than the student (blend OOF 0.0882 calibrated vs c32 0.0939). Per fold k: the fold-k checkpoints
+# of c32 and c33 (never saw fold k) and a linear map fitted without fold k's rows (`scripts/pseudo.py --blend
+# configs/blends/c32_c33_linear.yaml`, data/work/pseudo/c32c33_cal). One change; against c32
+base: c32_cnx_all2.yaml
+train: {pseudo: {dir: data/work/pseudo/c32c33_cal}}
