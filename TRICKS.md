@@ -519,8 +519,8 @@ turns) on the rect view.
 
 | # | Trick | Switch | Status | Δ (P) | Verdict | Notes |
 |---|---|---|---|---|---|---|
-| 43 | AdamW, layer decay, warmup, cosine | `train.*` | existing | – | | layer decay kept; it now works with separate streams |
-| 44 | Muon | `train.optimizer: muon` | existing | – | | no |
+| 43 | AdamW, layer decay, warmup, cosine | `train.*` | existing | – | | layer decay kept; it now works with separate streams; warmup 0.1 never tuned: 8 Dec h32_wu02 / h33_wu02 (warmup 0.2, seed 42 staged at +0.003) queued after c42 |
+| 44 | Muon | `train.optimizer: muon` | existing | row 18: 0.1200 vs 0.1162 (AdamW) | bad | dropped for good 8 Dec (user): DINOv3 was pretrained with AdamW, and fine-tuning with a mismatched optimizer is consistently worse ("Can Muon Fine-tune Adam-Pretrained Models?", ICML 2026, arXiv 2605.10468); NorMuon / AdaMuon report pretraining gains only. Its update suits 2D matrices, not ConvNeXt's depthwise kernels |
 | 45 | LP-FT | `train.lp_epochs` | existing | – | | no |
 | 46 | EMA | `train.ema` | existing | – | 0 | rows 55–56: a cosine to zero already ends with small steps |
 | 47 | SWA | `train.swa: {start}` | built | −0.0001 (0.71) | small + | BN statistics are recomputed; not combined with EMA or `select`. ConvNeXt, 95% [−0.0004, +0.0003] |
