@@ -136,6 +136,40 @@ def sample_weights(rows: pd.DataFrame, c: dict, n_pseudo: int = 0) -> np.ndarray
     return np.concatenate([w, np.full(n_pseudo, float(c.get("pseudo", 1.0)))])
 
 
+def bin_draws(y, width: float, ratio: float, target, min_bin: int):
+    """(groups of row indices, draws per group per epoch, T) of the label-bin rule (8 Dec, user; BinBalanced).
+
+    Bins of `width`; a bin with fewer than `min_bin` rows is merged into its neighbour. A bin of n rows gets
+    T draws when n > T, n + ratio (T - n) when n < T; target "same_steps" picks the T that keeps one draw per row
+    on average. Also the source of train.loss_weight's bins weights (draws / n per row)."""
+    y = np.asarray(y, float)
+    if not 0 < width <= 0.5 or not 0 <= ratio <= 1 or min_bin < 1:
+        raise ValueError(f"bins: width {width}, ratio {ratio}, min_bin {min_bin} out of range")
+    edges = np.arange(0, 1 + 1e-9, width)
+    idx = np.clip(np.digitize(y, edges[1:-1]), 0, len(edges) - 2)
+    groups = [g for g in (np.flatnonzero(idx == b) for b in range(len(edges) - 1)) if len(g)]
+    i = 0
+    while i < len(groups) and len(groups) > 1:       # merge small bins into the next (the last into the previous)
+        if len(groups[i]) < min_bin:
+            j = i + 1 if i + 1 < len(groups) else i - 1
+            groups[j] = np.sort(np.concatenate([groups[i], groups[j]]))
+            del groups[i]
+            i = 0
+        else:
+            i += 1
+    n = np.array([len(g) for g in groups], float)
+    draws = lambda t: np.where(n > t, t, n + ratio * (t - n))
+    if target == "same_steps":
+        lo, hi = 1.0, float(n.max())
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if draws(mid).sum() < n.sum() else (lo, mid)
+        target = hi
+    elif not (isinstance(target, (int, float)) and target >= 1):
+        raise ValueError(f"bins.target must be a number >= 1 or same_steps, got {target!r}")
+    return groups, np.round(draws(float(target))).astype(int), float(target)
+
+
 class BinBalanced(torch.utils.data.Sampler):
     """8 Dec (user): label bins balanced toward a target per epoch, keeping the distribution's shape.
 
@@ -150,37 +184,10 @@ class BinBalanced(torch.utils.data.Sampler):
     """
 
     def __init__(self, y, width: float, ratio: float, target, min_bin: int, generator: torch.Generator):
-        y = np.asarray(y, float)
-        if not 0 < width <= 0.5 or not 0 <= ratio <= 1 or min_bin < 1:
-            raise ValueError(f"train.sampling.bins: width {width}, ratio {ratio}, min_bin {min_bin} out of range")
-        edges = np.arange(0, 1 + 1e-9, width)
-        idx = np.clip(np.digitize(y, edges[1:-1]), 0, len(edges) - 2)
-        groups = [np.flatnonzero(idx == b) for b in range(len(edges) - 1)]
-        groups = [g for g in groups if len(g)]
-        i = 0
-        while i < len(groups) and len(groups) > 1:   # merge small bins into the next (the last into the previous)
-            if len(groups[i]) < min_bin:
-                j = i + 1 if i + 1 < len(groups) else i - 1
-                groups[j] = np.sort(np.concatenate([groups[i], groups[j]]))
-                del groups[i]
-                i = 0
-            else:
-                i += 1
-        self.groups, n = groups, np.array([len(g) for g in groups], float)
-        draws = lambda t: np.where(n > t, t, n + ratio * (t - n))
-        if target == "same_steps":
-            lo, hi = 1.0, float(n.max())
-            for _ in range(60):
-                mid = (lo + hi) / 2
-                lo, hi = (mid, hi) if draws(mid).sum() < n.sum() else (lo, mid)
-            target = hi
-        elif not (isinstance(target, (int, float)) and target >= 1):
-            raise ValueError(f"train.sampling.bins.target must be a number >= 1 or same_steps, got {target!r}")
-        self.target = float(target)
-        self.k = np.round(draws(self.target)).astype(int)
+        self.groups, self.k, self.target = bin_draws(y, width, ratio, target, min_bin)
         self.rng = np.random.default_rng(int(torch.randint(2**31 - 1, (1,), generator=generator)))
-        self.order = [self.rng.permutation(g) for g in groups]
-        self.pos = [0] * len(groups)
+        self.order = [self.rng.permutation(g) for g in self.groups]
+        self.pos = [0] * len(self.groups)
 
     def _next(self, b: int, m: int) -> np.ndarray:
         """The next m distinct photographs of bin b in its rotating shuffled order (m < its size).

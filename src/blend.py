@@ -8,7 +8,7 @@ A blend is a yaml file (configs/blends/*.yaml):
     method: fixed                 # fixed | mean | caruana | nnls | rank
     weights: {photo: 0.5, rect: 0.5}   # method fixed only
     caruana_iters: 50             # greedy forward selection with replacement (Caruana et al. 2004)
-    calibrate: null               # null | linear | linear_test | isotonic (T61), fitted on the out-of-fold rows
+    calibrate: null               # null | linear | linear_test | logit_test | isotonic (T61), fitted on the out-of-fold rows
     test_dir: data/work/testpreds # <folder name>.csv with a `mean` column (scripts/test_preds.py)
     test_from: {photo: data/work/allpreds/x_all.csv}   # T52: a group's test predictions from models trained on
                                   # every photograph (logs/all_data.sh); its weights and calibration still come
@@ -83,15 +83,25 @@ def combine(method: str, X: np.ndarray, w: np.ndarray, ref: np.ndarray | None = 
     return np.quantile(ref @ w, np.clip(pct @ w, 0, 1))
 
 
+def _logit(p):
+    p = np.clip(np.asarray(p, float), 1e-3, 1 - 1e-3)
+    return np.log(p / (1 - p))
+
+
+def _sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+
 class Calibrator:
     """T61 a monotone map of the blend fitted on out-of-fold rows: linear a + b p, or isotonic.
 
     linear_test (T84): the linear map fitted with the rows weighted to the test labels' spread
-    (src.results.test_weights), so it stretches the predictions as far as a test-like label mix asks."""
+    (src.results.test_weights), so it stretches the predictions as far as a test-like label mix asks.
+    logit_test: sigmoid(a logit(p) + b) with the same weights, a map that bends at the ends (8 Dec)."""
 
     def __init__(self, kind: str | None):
-        if kind not in (None, "linear", "linear_test", "isotonic"):
-            raise SystemExit(f"blend.calibrate must be null, linear, linear_test or isotonic, got {kind!r}")
+        if kind not in (None, "linear", "linear_test", "logit_test", "isotonic"):
+            raise SystemExit(f"blend.calibrate must be null, linear, linear_test, logit_test or isotonic, got {kind!r}")
         self.kind = kind
 
     def fit(self, p, y):
@@ -100,6 +110,13 @@ class Calibrator:
         elif self.kind == "linear_test":
             from src.results import test_weights
             self.ab = np.polyfit(p, y, 1, w=np.sqrt(test_weights(y)))    # polyfit weighs the residuals
+        elif self.kind == "logit_test":
+            from scipy.optimize import minimize
+
+            from src.results import test_weights
+            w, z = test_weights(y), _logit(p)
+            self.ab = minimize(lambda c: np.average((_sigmoid(c[0] * z + c[1]) - y) ** 2, weights=w), [1.0, 0.0],
+                               method="Nelder-Mead", options={"xatol": 1e-6, "fatol": 1e-10, "maxiter": 4000}).x
         elif self.kind == "isotonic":
             from sklearn.isotonic import IsotonicRegression
             self.iso = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(p, y)
@@ -108,6 +125,8 @@ class Calibrator:
     def __call__(self, p):
         if self.kind in ("linear", "linear_test"):
             return np.clip(np.polyval(self.ab, p), 0, 1)
+        if self.kind == "logit_test":
+            return _sigmoid(self.ab[0] * _logit(p) + self.ab[1])
         if self.kind == "isotonic":
             return self.iso.predict(p)
         return p

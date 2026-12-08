@@ -1,0 +1,6 @@
+# c51 = c32 with label-bin loss weights (8 Dec, user: make balancing work in training): every photograph once per
+# epoch, its squared error weighted by draws / photographs of its bin under the c48 rule (ratio 0.25, same_steps,
+# bins under 10 merged): 0.31 for the top bin up to ~3.4 for the lowest. The c48 objective without repeated copies.
+# One change; against c32, seed 42.
+base: c32_cnx_all2.yaml
+train: {loss_weight: {bins: {width: 0.05, ratio: 0.25, target: same_steps, min_bin: 10}}}

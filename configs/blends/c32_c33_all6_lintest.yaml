@@ -1,0 +1,7 @@
+# The 0.10370 pair (all-data c32 + c33) with six ConvNeXt all-data seeds (3090: 42 1 2, RTX 3070: 3 4 5, data/work/allpreds/c32_all6.csv) and
+# calibration linear_test (8 Dec). The final form for Friday's picks; OOF is the fold versions' stand-in.
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear_test
+test_from: {c32: data/work/allpreds/c32_all6.csv, c33: data/work/allpreds/c33_all.csv}

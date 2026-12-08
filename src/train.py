@@ -383,6 +383,37 @@ def main() -> None:
         if ema is not None:
             ema.load_state_dict(model.state_dict())
 
+    # 8 Dec: train.loss_weight bins: every photograph seen once per epoch, its squared error weighted by its label
+    # bin's draws / photographs of the bin rule (tricks.bin_draws), normalised to a mean weight of 1 on the training
+    # rows: the balancing objective of train.sampling.bins without repeated photographs in an epoch.
+    lw = (t.get("loss_weight") or {}).get("bins") if t.get("loss_weight") else None
+    if t.get("loss_weight"):
+        tricks.check(dict(t["loss_weight"]), {"bins"}, "train.loss_weight")
+        head_kind = (cfg["model"].get("head") or {}).get("kind", "sigmoid")
+        transform = (t.get("target") or {}).get("transform", "none")
+        if (not lw or aux_cols or mixup or extra.active or pairs or rank_w or t.get("sampling") or loss_kind != "mse"
+                or head_kind != "sigmoid" or transform != "none"):
+            raise ValueError("train.loss_weight bins: plain MSE on a sigmoid head only (no aux, mixup, extra losses, "
+                             "pairs, ranking, sampling or target transform)")
+        if t.get("pseudo"):
+            raise ValueError("train.loss_weight bins: not with pseudo-labels (their labels are a teacher's)")
+        b = tricks.check(dict(lw), {"width", "ratio", "target", "min_bin"}, "train.loss_weight.bins")
+        width = float(b.get("width", 0.05))
+        ytr = tr[TARGET].to_numpy()
+        groups, kdraw, _ = tricks.bin_draws(ytr, width, float(b["ratio"]), b.get("target", "same_steps"),
+                                            int(b.get("min_bin", 10)))
+        per_row = np.ones(len(ytr))
+        for g, k in zip(groups, kdraw, strict=True):
+            per_row[g] = k / len(g)
+        nb = round(1 / width)
+        raw_bin = np.clip(np.digitize(ytr, np.arange(0, 1 + 1e-9, width)[1:-1]), 0, nb - 1)
+        w_bin = np.ones(nb)
+        for i in range(nb):
+            if (raw_bin == i).any():
+                w_bin[i] = per_row[raw_bin == i][0]
+        w_bin_t = torch.as_tensor(w_bin / per_row.mean(), dtype=torch.float32, device=dev)
+        edges_t = torch.as_tensor(np.arange(0, 1 + 1e-9, width)[1:-1], dtype=torch.float32, device=dev)
+
     def step_loss(x, y, ya):
         """The training loss of one batch, and the network's output (also run twice by SAM)."""
         with autocast(dev, t["amp"]):
@@ -390,7 +421,11 @@ def main() -> None:
         logit, aux_out = out if aux_cols else (out, None)
         # The loss of src/heads.py (src/loss.py): MSE on the sigmoid of the logit
         # by default, so the prediction stays in [0, 1] like the label.
-        loss = crit(logit, y)
+        if lw:
+            wy = w_bin_t[torch.bucketize(y.float(), edges_t, right=True)]
+            loss = (wy * (decode(model, logit).float() - y.float()) ** 2).mean()
+        else:
+            loss = crit(logit, y)
         if extra.active:
             loss = loss + extra(decode(model, logit), y)
         if pairs:
