@@ -74,10 +74,14 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c30_cnx_oofviews | c29_oofeval | c29 trained on the oof views | | 0.0976 | −0.0005 [−0.0015, +0.0004] | −0.0011 [−0.0022, −0.0000] | | kept |
 | c31_cnx_matched | c29 | views share their flips in training | | 0.0987 | +0.0007 [−0.0004, +0.0021] | +0.0011 | | dropped |
 | **c32_cnx_all2** | c29 | + 18 epochs + rect view 1086 x 768 | CNX-T DINOv3 | **0.0939** | **−0.0041 [−0.0062, −0.0019]** | **−0.0050** | 0.11097 | **best single** |
-| c33_vitb_all2 | c28 | + 18 epochs + rect view 1088 x 768 | ViT-B DINOv3 | | | | | running |
-| c34_cnx_all3 | c32 (on oof views) | c32 trained on the oof views | CNX-T DINOv3 | | | | | queued |
-| h32 lr 3e-5 / drop-path 0 | c32 | sweep | | | | | | after the gate |
-| h33 lr 3e-5, 8e-5 / layer decay 0.65, 0.85 | c33 | sweep | | | | | | after the gate |
+| **c33_vitb_all2** | c28 | + 18 epochs + rect view 1088 x 768 | ViT-B DINOv3 | **0.0923** | **−0.0047 [−0.0073, −0.0025]** | −0.0044 | | **best single** (ens 0.0914; vs c32 −0.0017 [−0.0057, +0.0023]) |
+| c32_oofeval | c32 | c32's weights scored on the oof views | | 0.0942 | +0.0003 [−0.0001, +0.0008] | +0.0002 | | reference for c34 |
+| c34_cnx_all3 | c32_oofeval | c32 trained on the oof views | CNX-T DINOv3 | 0.0947 | +0.0005 [−0.0004, +0.0014] | +0.0003 | | no effect (oof views: c30 −0.0005, c34 +0.0005) |
+| c35_cnx_photo1024 | c32 | photo view 1024 x 1024 | CNX-T DINOv3 | 0.0967 | +0.0028 [+0.0019, +0.0038] | +0.0039 | | worse |
+| c36_cnx_rect1448 | c32 | rect view 1448 x 1024 | CNX-T DINOv3 | | | | | queued |
+| h32_lr3e5 | c32 | lr 3e-5 | | 0.0956 | +0.0017 [+0.0003, +0.0031] | +0.0019 | | worse |
+| h32_dp0 | c32 | drop-path 0 | | | | | | queued |
+| h33 lr 3e-5, 8e-5 / layer decay 0.65, 0.85 | c33 | sweep (gate passed: c33 vs c14 flips4 −0.0043 [−0.0071, −0.0016]) | | | | | | running / queued |
 | c12_drop0-5 (nest) | c12 | T52 nested check: does training on more photographs help | | | | | | running |
 | c9_4fold | c9 | c9 (with pseudo-labels) on 4 folds | | | | | | queued |
 
