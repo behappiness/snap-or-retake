@@ -41,7 +41,7 @@ def _page_box(x: np.ndarray):
     g = x if x.ndim == 2 else cv2.cvtColor(x, cv2.COLOR_RGB2GRAY)
     b = cv2.GaussianBlur(g, (0, 0), 4)
     _, m = cv2.threshold(b, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    n, _, st, _ = cv2.connectedComponentsWithStats(m)
     if n > 1:
         k = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
         x0, y0, w, h, a = st[k]
@@ -96,7 +96,7 @@ def apply(x: np.ndarray, rng: np.random.Generator, kinds=("tear", "scribble", "s
         # biro over a patch of the page: a few thin, looping strokes
         m = np.zeros(x.shape[:2], np.uint8)
         H, W = h1 - h0, w1 - w0
-        th = max(1, int(round(max(x.shape[:2]) / 300 * rng.uniform(0.8, 1.6))))
+        th = max(1, round(max(x.shape[:2]) / 300 * rng.uniform(0.8, 1.6)))
         for _ in range(rng.integers(1, 4)):
             ph, pw = H * rng.uniform(0.08, 0.35), W * rng.uniform(0.15, 0.6)
             cy, cx = rng.uniform(h0 + ph / 2, h1 - ph / 2), rng.uniform(w0 + pw / 2, w1 - pw / 2)

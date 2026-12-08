@@ -94,7 +94,7 @@ def main() -> None:
         dst = a.out / f"{split}_{a.size}"
         dst.mkdir(parents=True, exist_ok=True)
 
-        def one(i):
+        def one(i, split=split, dst=dst):   # bound now: called in this iteration
             img = cv2.imread(str(raw / split / f"{i}.jpg"))
             h, w = img.shape[:2]
             s = a.size / max(h, w)

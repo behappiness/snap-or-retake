@@ -190,8 +190,8 @@ def main() -> None:
             w = tricks.sample_weights(rows, t["sampling"], n_pseudo)
             sampler = torch.utils.data.WeightedRandomSampler(torch.as_tensor(w, dtype=torch.double), len(w),
                                                              replacement=True, generator=g)
-        common = dict(num_workers=t["num_workers"], pin_memory=True, worker_init_fn=worker_init,
-                      persistent_workers=t["num_workers"] > 0)
+        common = {"num_workers": t["num_workers"], "pin_memory": True, "worker_init_fn": worker_init,
+                  "persistent_workers": t["num_workers"] > 0}
         if augment and pairs:                       # T73: batches open with same-page pairs
             w = tricks.sample_weights(rows, t["sampling"], n_pseudo) if t.get("sampling") else np.ones(len(ds))
             bs = tricks.PageBatches(rows["page_id"].to_numpy(), w, t["batch_size"], pairs, g)

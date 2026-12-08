@@ -70,7 +70,7 @@ class Pool(nn.Module):
     def forward(self, f: torch.Tensor, x: torch.Tensor | None, bb: nn.Module) -> torch.Tensor:
         if self.kind in ("attn", "textattn"):
             m = spatial(f, x, bb).float()
-            b, c, h, w = m.shape
+            h, w = m.shape[-2:]
             t = m.flatten(2).transpose(1, 2)                                  # (B, hw, C)
             logit = self.w(torch.tanh(self.v(t)) * torch.sigmoid(self.u(t))).squeeze(-1)
             if self.kind == "textattn" and x is not None:

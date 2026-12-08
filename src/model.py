@@ -6,6 +6,7 @@ job of src/loss.py, so that the loss and the prediction can never disagree.
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 from pathlib import Path
 
 import torch
@@ -65,12 +66,12 @@ def small_trunk(widths=(8, 16, 32, 64), stem_stride: int = 4, stem_kernel: int =
         # leaves its output unnormalised.
         layers = [conv_block(in_chans, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm),
                   ResBlock(widths[0], norm)]
-        for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+        for c_in, c_out in pairwise(widths):
             layers += [conv_block(c_in, c_out, stride=2, norm=norm), ResBlock(c_out, norm)]
         layers += [make_norm(norm, widths[-1]), nn.ReLU(inplace=True)]
     else:
         layers = [conv_block(in_chans, widths[0], stride=stem_stride, kernel=stem_kernel, norm=norm)]
-        for c_in, c_out in zip(widths[:-1], widths[1:], strict=True):
+        for c_in, c_out in pairwise(widths):
             layers += [conv_block(c_in, c_out, norm=norm), nn.MaxPool2d(2)]
     return nn.Sequential(*layers)
 
@@ -441,10 +442,10 @@ def build_model(cfg: dict, prior: float = 0.5, pretrained: bool | None = None) -
     m, d = cfg["model"], cfg["data"]
     name = m.get("name", "smallcnn")
     pre = m.get("pretrained", True) if pretrained is None else pretrained
-    common = dict(pretrained=pre, pool=m.get("pool", "avg"), dropout=m.get("dropout", 0.0), prior=prior,
-                  grad_checkpointing=m.get("grad_checkpointing", False), drop_path=m.get("drop_path", 0.0),
-                  timm_kwargs=m.get("timm_kwargs"), head=m.get("head"), target=cfg.get("train", {}).get("target"),
-                  source=m.get("source", "timm"))
+    common = {"pretrained": pre, "pool": m.get("pool", "avg"), "dropout": m.get("dropout", 0.0), "prior": prior,
+              "grad_checkpointing": m.get("grad_checkpointing", False), "drop_path": m.get("drop_path", 0.0),
+              "timm_kwargs": m.get("timm_kwargs"), "head": m.get("head"),
+              "target": cfg.get("train", {}).get("target"), "source": m.get("source", "timm")}
     if d.get("tiles"):
         return TiledRegressor(name, **common)
     if m.get("source") == "scratch":                # T-proxy: SmallCNN's trunk inside TimmRegressor

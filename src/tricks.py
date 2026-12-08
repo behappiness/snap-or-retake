@@ -282,7 +282,7 @@ def _resample_pos_embed(model, key: str, v: torch.Tensor, target: torch.Tensor) 
     n_prefix = 0 if getattr(bb, "no_embed_class", False) else getattr(bb, "num_prefix_tokens", 0)
     grid = bb.patch_embed.grid_size
     old_n = v.shape[1] - n_prefix
-    side = int(round(old_n ** 0.5))
+    side = round(old_n ** 0.5)
     old_grid = (side, old_n // side) if side * (old_n // side) == old_n else None
     return resample_abs_pos_embed(v, new_size=list(grid), old_size=old_grid, num_prefix_tokens=n_prefix)
 

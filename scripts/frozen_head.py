@@ -70,7 +70,7 @@ def main() -> None:
         tr, va = train["fold"] != k, train["fold"] == k
         m, in_logit = regressor(a.model, a)
         m.fit(Xtr[tr], logit(y[tr]) if in_logit else y[tr])
-        f = (lambda z: 1 / (1 + np.exp(-m.predict(z)))) if in_logit else (lambda z: np.clip(m.predict(z), 0, 1))
+        f = (lambda z, m=m: 1 / (1 + np.exp(-m.predict(z)))) if in_logit else (lambda z, m=m: np.clip(m.predict(z), 0, 1))
         res = train.loc[va, ["image_id", "usability", "eval_ok", "family"]].assign(pred=f(Xtr[va]))
         res.to_csv(a.out / f"frozen_fold{k}_seed0_val.csv", index=False)
         tp[f"fold{k}"] = f(Xte)

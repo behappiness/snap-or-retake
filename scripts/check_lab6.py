@@ -37,7 +37,7 @@ try:
     model = PretrainedCNN("resnet18", pretrained=True, prior=0.8).eval()
     with torch.no_grad():
         model(torch.rand(1, 1, 64, 64))
-except Exception as e:                                  # a TODO still open, or a typo
+except Exception as e:  # noqa: BLE001 -- a lab check: any failure is reported to the student below
     print(f"  FAIL  the network cannot be built or run yet: {type(e).__name__}: {e}")
     print("        Fill in the TODOs of TASK 1 (hints under each one), then run this again.")
     sys.exit(1)

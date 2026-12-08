@@ -105,8 +105,8 @@ def main() -> None:
     if a.mode == "record":
         if a.args[0] in set(ledger["file"]):
             raise SystemExit(f"{a.args[0]} is already in {LEDGER}")
-        row = dict(date=pd.Timestamp.utcnow().strftime("%Y-%m-%d"), file=a.args[0], sources=source,
-                   hypothesis=a.hypothesis, n_folds=n, oof=plain, oof_w=weighted, pred_public=pred)
+        row = {"date": pd.Timestamp.utcnow().strftime("%Y-%m-%d"), "file": a.args[0], "sources": source,
+               "hypothesis": a.hypothesis, "n_folds": n, "oof": plain, "oof_w": weighted, "pred_public": pred}
         pd.concat([ledger, pd.DataFrame([row])]).to_csv(LEDGER, index=False, float_format="%.5f")
 
 

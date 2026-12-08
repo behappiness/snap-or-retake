@@ -34,8 +34,8 @@ def start(cfg: dict, name: str, group: str, job_type: str):
     mode = os.environ.get("WANDB_MODE", "online")
     if mode == "disabled":
         return None
-    kwargs = dict(project=cfg.get("wandb", {}).get("project", "snap-or-retake"), name=name, group=group,
-                  job_type=job_type, config=cfg, mode=mode, dir=str(ROOT), reinit=True)
+    kwargs = {"project": cfg.get("wandb", {}).get("project", "snap-or-retake"), "name": name, "group": group,
+              "job_type": job_type, "config": cfg, "mode": mode, "dir": str(ROOT), "reinit": True}
     if mode == "online" and not os.environ.get("WANDB_API_KEY"):
         kwargs["anonymous"] = "allow"   # no key: an anonymous run with a claimable link
     try:

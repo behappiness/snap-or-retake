@@ -32,7 +32,7 @@ def main() -> None:
             out = folder.parent / f"{folder.name}_lb{size}.npy"
             arr = np.lib.format.open_memmap(out.with_suffix(".tmp.npy"), mode="w+", dtype=np.uint8,
                                             shape=(len(ids), size, size))
-            def one(n):
+            def one(n, arr=arr, split=split, ids=ids, size=size):   # bound now: called in this iteration
                 arr[n] = _letterbox(cache_path(cfg, split, ids[n]), size)
             with ThreadPoolExecutor(a.workers) as ex:
                 list(ex.map(one, range(len(ids))))

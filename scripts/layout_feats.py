@@ -92,7 +92,7 @@ def features(path: str) -> dict:
     out["otsu_sauvola_iou"] = inter / union
     out["otsu_ink_frac"] = float(otsu.sum() / (page_full.sum() + 1e-6))
     # connected components: character-sized ones
-    n, lab, st, _ = cv2.connectedComponentsWithStats(tm, connectivity=8)
+    n, _, st, _ = cv2.connectedComponentsWithStats(tm, connectivity=8)
     hh, ww, aa = st[1:, cv2.CC_STAT_HEIGHT], st[1:, cv2.CC_STAT_WIDTH], st[1:, cv2.CC_STAT_AREA]
     ch = (hh >= 3) & (hh <= 80) & (ww <= 120) & (aa >= 6)
     out["n_cc"] = int(ch.sum())
@@ -135,7 +135,7 @@ def run(item):
     iid, path = item
     try:
         return {"image_id": iid, **features(path)}
-    except Exception as e:  # keep going, record the failure
+    except Exception as e:  # noqa: BLE001 -- one bad photograph must not stop the batch; its error is recorded
         return {"image_id": iid, "error": str(e)}
 
 
