@@ -1,0 +1,6 @@
+# c39 = c32 with the brightness factor drawn from 0.95-1.05 instead of 0.9-1.1 (user, 8 Dec): the page's exposure
+# is part of what the label measures, so a gentler global change may keep more of it. One fold, one seed (fold 0, seed
+# 42) against c32's own fold 0 / seed 42 and an unchanged rerun of it (c32_rerun), which measures how far a rerun alone
+# moves. The factor is one uniform draw either way, so every other random draw is the same
+base: c32_cnx_all2.yaml
+train: {bgaug: {background: {p: 0.7}, place: {rotate_p: 0.5, move_p: 0.2}, brightness: {p: 1.0, factor: [0.95, 1.05]}}}
