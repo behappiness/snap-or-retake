@@ -92,7 +92,8 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c38_cnx_ep24 | c32 | 24 epochs | CNX-T DINOv3 | | | | | running (seed 42) |
 | c40_vitb_ep24 | c33 | 24 epochs | ViT-B DINOv3 | | | | | queued |
 | c42_cnx_maskch | c32 | page mask as a second input channel (T12) | CNX-T DINOv3 | | | | | queued |
-| c32_tta_shift, c33_tta_shift | c32, c33 | test-time ±16 px shifts added to the four flips (T60), re-predicted | | | | | | running |
+| c32_tta_shift | c32 | test-time ±16 px shifts added to the four flips (T60), re-predicted | | 0.0937 | −0.0002 [−0.0005, +0.0001] | −0.0003 [−0.0005, −0.0000] | | no effect on the blend (0.0881 vs 0.0882): not adopted |
+| c33_tta_shift | c33 | the same on the ViT | | 0.0926 | +0.0003 [+0.0000, +0.0006] | +0.0003 [+0.0001, +0.0006] | | worse |
 | c32_fp16, c41_cnx_ssl | c32 | on Kaggle T4s in float16: c32, and c32 from the p1 backbone (T56 masked feature prediction on train + test pixels) | CNX-T DINOv3 | | | | | Kaggle (smoke test first) |
 | c7_rectv4m3 | | config only (5 Dec), never run | | | | | | empty folder |
 
