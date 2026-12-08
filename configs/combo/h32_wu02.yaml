@@ -1,0 +1,4 @@
+# Sweep on c32: warmup 0.2 of the steps instead of 0.1 (never tuned; DINOv3's features collapsed within ~30 steps at
+# lr 1e-4, T36, so a gentler start may protect them). Same cosine to zero after it. 8 Dec (user).
+base: c32_cnx_all2.yaml
+train: {warmup: 0.2}

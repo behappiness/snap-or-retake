@@ -1,0 +1,3 @@
+# Sweep on c33: warmup 0.2 instead of 0.1 (as h32_wu02). 8 Dec (user).
+base: c33_vitb_all2.yaml
+train: {warmup: 0.2}
