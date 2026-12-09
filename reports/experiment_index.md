@@ -96,6 +96,8 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c33_tta_shift | c33 | the same on the ViT | | 0.0926 | +0.0003 [+0.0000, +0.0006] | +0.0003 [+0.0001, +0.0006] | | worse |
 | c32_fp16, c41_cnx_ssl | c32 | on Kaggle T4s in float16: c32, and c32 from the p1 backbone (T56 masked feature prediction on train + test pixels) | CNX-T DINOv3 | | | | | Kaggle (smoke test first) |
 | c7_rectv4m3 | | config only (5 Dec), never run | | | | | | empty folder |
+| c53_cnx_bal010max | c32 | bin balancing ratio 0.1, nothing downsampled (target max), seed 42 | CNX-T DINOv3 | 0.0977 | +0.0051 [+0.0035, +0.0065] | +0.0053 | | worse; bias below 0.2 +0.164 vs +0.138 |
+| c55_cnx_quadrefit | c32 | rect corners fitted to the page mask (rectify --refine-iou, quad IoU 0.995), seed 42 | CNX-T DINOv3 | 0.0936 | +0.0010 [−0.0004, +0.0024] | +0.0009 | | worse-leaning (weighted +0.0019 [+0.0005, +0.0034]); rect_v5_p05 stays |
 | c46_r50_arniqa | c32 | ResNet-50 from ARNIQA's quality-aware encoder (user: allowed), lr 1e-4 (seed 42) | ResNet-50 IQA | 0.1228 | +0.0302 [+0.0249, +0.0356] | +0.0257 | | rejected (> +0.02) |
 | c47_r50_contrique | c32 | ResNet-50 from CONTRIQUE's encoder, lr 1e-4 | ResNet-50 IQA | 0.1307 (fold 0) | +0.0371 (fold 0) | | | rejected after fold 0 |
 | c43_cnx_small_dinov3 | c32 | DINOv3 ConvNeXt-S | CNX-S DINOv3 | | | | | 3070, seed 42 |
