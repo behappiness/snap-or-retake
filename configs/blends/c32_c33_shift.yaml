@@ -1,0 +1,6 @@
+# c32 + c33 fold models, 50/50, with the shift_band label-shift adjustment (9 Dec): the teacher of the pseudo-labels
+# data/work/pseudo/c32c33_shift (scripts/pseudo.py --blend; per fold, fitted without that fold). OOF 0.0878 / 0.0965.
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: shift_band

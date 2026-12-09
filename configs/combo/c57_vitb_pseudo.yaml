@@ -1,5 +1,5 @@
-# c57 = c33 with the calibrated pseudo-labels of c37 (data/work/pseudo/c32c33_cal: per fold k, the c32 + c33 blend of the
-# fold-k checkpoints and a linear map fitted without fold k). 9 Dec (user: out of time): run on the ViT in parallel
+# c57 = c33 with pseudo-labels from the best teacher (data/work/pseudo/c32c33_shift: per fold k, the c32 + c33 blend of the
+# fold-k checkpoints with the shift_band adjustment fitted without fold k; user: the best predictions). 9 Dec: on the ViT in parallel
 # with c37's confirmation seeds. One change; against c33, seed 42 first.
 base: c33_vitb_all2.yaml
-train: {pseudo: {dir: data/work/pseudo/c32c33_cal}}
+train: {pseudo: {dir: data/work/pseudo/c32c33_shift}}
