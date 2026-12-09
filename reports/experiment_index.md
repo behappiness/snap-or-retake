@@ -85,6 +85,8 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | h32_lr3e5 | c32 | lr 3e-5 | | 0.0956 | +0.0017 [+0.0003, +0.0031] | +0.0019 | | worse |
 | h32_dp0_b8 | c32 | drop-path 0, on the RTX 3070 (batch 8 x accum 2: other random draws, as a seed change) (seed 42) | CNX-T DINOv3 | 0.0947 | +0.0021 [−0.0006, +0.0050] | +0.0013 | | worse-leaning (weighted +0.0035): drop-path 0.1 stays |
 | h33_lr3e5 | c33 | lr 3e-5 (seed 42) | ViT-B DINOv3 | 0.0990 | +0.0059 (seed 42) | | | rejected |
+| h33_wu02 | c33 | warmup 0.2 of the steps instead of 0.1, rented 3090 (seed 42) | ViT-B DINOv3 | 0.0956 | +0.0025 [+0.0010, +0.0044] | +0.0025 | +0.0025 | worse |
+| h32_wu02 | c32 | warmup 0.2 instead of 0.1, rented 3090 (seed 42) | CNX-T DINOv3 | 0.0941 | +0.0015 [+0.0000, +0.0029] | +0.0036 | +0.0014 | worse; warmup stays 0.1 |
 | h33 lr 8e-5 / layer decay 0.65, 0.85 | c33 | sweep (gate passed: c33 vs c14 flips4 −0.0043 [−0.0071, −0.0016]) | | | | | | queued (after c40, c42) |
 | c12_drop0-5 (nest) | c12 | T52 nested check: does training on more photographs help | | | drop-fold ensemble +0.0066 [+0.0023, +0.0112] vs 3 full-data seeds | | | done: final models are trained on every photograph |
 | c9_4fold | c9 | c9 (with pseudo-labels) on 4 folds | | | | | | removed from the queue 8 Dec (user) |
