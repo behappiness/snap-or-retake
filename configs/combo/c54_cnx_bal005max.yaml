@@ -1,0 +1,4 @@
+# c54 = c53 with ratio 0.05 (9 Dec, user: if c53 still shows a bad bias or result): nothing downsampled, every other
+# bin lifted to n + 0.05 (T - n) draws an epoch, T the largest bin; 18 epochs. Against c32, seed 42.
+base: c32_cnx_all2.yaml
+train: {sampling: {bins: {width: 0.05, ratio: 0.05, target: max, min_bin: 10}}}
