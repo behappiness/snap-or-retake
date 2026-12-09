@@ -141,7 +141,7 @@ def bin_draws(y, width: float, ratio: float, target, min_bin: int):
 
     Bins of `width`; a bin with fewer than `min_bin` rows is merged into its neighbour. A bin of n rows gets
     T draws when n > T, n + ratio (T - n) when n < T; target "same_steps" picks the T that keeps one draw per row
-    on average. Also the source of train.loss_weight's bins weights (draws / n per row)."""
+    on average, "max" the largest bin's size (nothing downsampled; the epoch grows). Also the source of train.loss_weight's bins weights (draws / n per row)."""
     y = np.asarray(y, float)
     if not 0 < width <= 0.5 or not 0 <= ratio <= 1 or min_bin < 1:
         raise ValueError(f"bins: width {width}, ratio {ratio}, min_bin {min_bin} out of range")
@@ -159,14 +159,16 @@ def bin_draws(y, width: float, ratio: float, target, min_bin: int):
             i += 1
     n = np.array([len(g) for g in groups], float)
     draws = lambda t: np.where(n > t, t, n + ratio * (t - n))
-    if target == "same_steps":
+    if target == "max":                              # 9 Dec: no bin downsampled, the others lifted toward the largest
+        target = float(n.max())
+    elif target == "same_steps":
         lo, hi = 1.0, float(n.max())
         for _ in range(60):
             mid = (lo + hi) / 2
             lo, hi = (mid, hi) if draws(mid).sum() < n.sum() else (lo, mid)
         target = hi
     elif not (isinstance(target, (int, float)) and target >= 1):
-        raise ValueError(f"bins.target must be a number >= 1 or same_steps, got {target!r}")
+        raise ValueError(f"bins.target must be a number >= 1, same_steps or max, got {target!r}")
     return groups, np.round(draws(float(target))).astype(int), float(target)
 
 

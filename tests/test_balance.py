@@ -66,3 +66,12 @@ def test_the_same_seed_draws_the_same_and_bad_settings_fail():
         sampler(y, ratio=1.5)
     with pytest.raises(ValueError):
         sampler(y, target="big")
+
+
+def test_target_max_downsamples_nothing_and_lifts_the_rest():
+    y = labels()
+    s = sampler(y, target="max", ratio=0.1)
+    big = max(len(g) for g in s.groups)
+    for g, k in zip(s.groups, s.k, strict=True):
+        assert k >= len(g) and k == round(len(g) + 0.1 * (big - len(g)))
+    assert len(s) > len(y)

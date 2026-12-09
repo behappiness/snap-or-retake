@@ -1,0 +1,5 @@
+# c53 = c32 with label-bin balancing that downsamples nothing (9 Dec, user): target max (T = the largest bin), every
+# other bin lifted to n + 0.1 (T - n) draws an epoch; 18 epochs, so each epoch has ~35% more draws (c38, 24 epochs,
+# was +0.0013: extra steps alone do not help). Bins under 10 photographs merged. Against c32, seed 42.
+base: c32_cnx_all2.yaml
+train: {sampling: {bins: {width: 0.05, ratio: 0.1, target: max, min_bin: 10}}}
