@@ -1,0 +1,7 @@
+# The 0.10370 pair with six ConvNeXt all-data seeds and the label-shift adjustment shift_band (Balanced MSE's Bayesian
+# view with per-band noise; 9 Dec): OOF nested 0.0878 plain / 0.0965 weighted vs linear_test 0.0888 / 0.0971.
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: shift_band
+test_from: {c32: data/work/allpreds/c32_all6.csv, c33: data/work/allpreds/c33_all.csv}

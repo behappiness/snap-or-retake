@@ -8,7 +8,7 @@ A blend is a yaml file (configs/blends/*.yaml):
     method: fixed                 # fixed | mean | caruana | nnls | rank
     weights: {photo: 0.5, rect: 0.5}   # method fixed only
     caruana_iters: 50             # greedy forward selection with replacement (Caruana et al. 2004)
-    calibrate: null               # null | linear | linear_test | logit_test | isotonic (T61), fitted on the out-of-fold rows
+    calibrate: null               # null | linear | linear_test | logit_test | shift_band | isotonic (T61), fitted on the out-of-fold rows
     test_dir: data/work/testpreds # <folder name>.csv with a `mean` column (scripts/test_preds.py)
     test_from: {photo: data/work/allpreds/x_all.csv}   # T52: a group's test predictions from models trained on
                                   # every photograph (logs/all_data.sh); its weights and calibration still come
@@ -97,11 +97,15 @@ class Calibrator:
 
     linear_test (T84): the linear map fitted with the rows weighted to the test labels' spread
     (src.results.test_weights), so it stretches the predictions as far as a test-like label mix asks.
-    logit_test: sigmoid(a logit(p) + b) with the same weights, a map that bends at the ends (8 Dec)."""
+    logit_test: sigmoid(a logit(p) + b) with the same weights, a map that bends at the ends (8 Dec).
+    shift_band: the label-shift adjustment of Balanced MSE (Ren et al. 2022): the prediction as N(p, s^2) on
+    [0, 1], reweighted by test_weights (p_test / p_train), predicts its mean; s is the residual sd of the
+    out-of-fold rows in five quantile bands of p, since the models are surer near 1 (logs/_bayes_shift.py)."""
 
     def __init__(self, kind: str | None):
-        if kind not in (None, "linear", "linear_test", "logit_test", "isotonic"):
-            raise SystemExit(f"blend.calibrate must be null, linear, linear_test, logit_test or isotonic, got {kind!r}")
+        if kind not in (None, "linear", "linear_test", "logit_test", "shift_band", "isotonic"):
+            raise SystemExit(f"blend.calibrate must be null, linear, linear_test, logit_test, shift_band or isotonic, "
+                             f"got {kind!r}")
         self.kind = kind
 
     def fit(self, p, y):
@@ -117,6 +121,10 @@ class Calibrator:
             w, z = test_weights(y), _logit(p)
             self.ab = minimize(lambda c: np.average((_sigmoid(c[0] * z + c[1]) - y) ** 2, weights=w), [1.0, 0.0],
                                method="Nelder-Mead", options={"xatol": 1e-6, "fatol": 1e-10, "maxiter": 4000}).x
+        elif self.kind == "shift_band":
+            self.edges = np.quantile(p, np.linspace(0, 1, 6))[1:-1]
+            band = np.searchsorted(self.edges, p)
+            self.sd = np.array([np.std(y[band == j] - p[band == j]) for j in range(5)])
         elif self.kind == "isotonic":
             from sklearn.isotonic import IsotonicRegression
             self.iso = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(p, y)
@@ -127,6 +135,13 @@ class Calibrator:
             return np.clip(np.polyval(self.ab, p), 0, 1)
         if self.kind == "logit_test":
             return _sigmoid(self.ab[0] * _logit(p) + self.ab[1])
+        if self.kind == "shift_band":
+            from src.results import SPREAD, TRAIN_MEAN
+            p = np.asarray(p, float)
+            grid = np.linspace(0, 1, 401)
+            s = self.sd[np.searchsorted(self.edges, p)]
+            k = np.exp(-0.5 * ((grid[None, :] - p[:, None]) / s[:, None]) ** 2) * (1 + SPREAD * (grid - TRAIN_MEAN) ** 2)
+            return (k * grid).sum(1) / k.sum(1)
         if self.kind == "isotonic":
             return self.iso.predict(p)
         return p

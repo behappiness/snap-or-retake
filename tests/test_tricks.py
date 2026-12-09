@@ -273,3 +273,16 @@ def test_a_saved_config_matches_when_only_new_default_keys_were_added():
     changed = {**new, "model": {**new["model"], "init_backbone": "x.pt"}}
     assert not same_config(old, changed)
     assert not same_config({**old, "train": {**old["train"], "epochs": 24}}, new)
+
+
+def test_shift_band_pushes_away_from_the_train_mean_by_the_band_noise():
+    """blend calibrate shift_band: low predictions move down, high ones stay below 1, more where the noise is larger."""
+    import numpy as np
+
+    from src.blend import Calibrator
+    rng = np.random.default_rng(0)
+    y = rng.uniform(0, 1, 2000)
+    p = np.clip(y + rng.normal(0, 0.1, len(y)), 0, 1)
+    c = Calibrator("shift_band").fit(p, y)
+    q = c(np.array([0.2, 0.5, 0.75, 0.97]))
+    assert q[0] < 0.2 and q[1] < 0.5 and abs(q[2] - 0.75) < 0.02 and q[3] <= 1.0
