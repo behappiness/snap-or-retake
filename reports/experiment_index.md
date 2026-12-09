@@ -83,7 +83,7 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c32_rerun | c32 | c32 fold 0 seed 42 trained again, same GPU and code | CNX-T DINOv3 | 0.0936 (fold 0) | predictions identical to c32's | | | determinism check: a run repeats bit for bit |
 | c39_cnx_bright05 | c32 | brightness 0.95-1.05 instead of 0.9-1.1 (fold 0, seed 42 only) | CNX-T DINOv3 | 0.0942 (fold 0) | +0.0006 [−0.0017, +0.0027] (10 pages) | | | no effect shown; 0.9-1.1 stays |
 | h32_lr3e5 | c32 | lr 3e-5 | | 0.0956 | +0.0017 [+0.0003, +0.0031] | +0.0019 | | worse |
-| h32_dp0_b8 | c32 | drop-path 0, on the RTX 3070 (batch 8 x accum 2: other random draws, as a seed change) | CNX-T DINOv3 | | | | | after the 3070's all-data seeds (8 Dec ~21:40), staged at +0.003 |
+| h32_dp0_b8 | c32 | drop-path 0, on the RTX 3070 (batch 8 x accum 2: other random draws, as a seed change) (seed 42) | CNX-T DINOv3 | 0.0947 | +0.0021 [−0.0006, +0.0050] | +0.0013 | | worse-leaning (weighted +0.0035): drop-path 0.1 stays |
 | h33_lr3e5 | c33 | lr 3e-5 (seed 42) | ViT-B DINOv3 | 0.0990 | +0.0059 (seed 42) | | | rejected |
 | h33 lr 8e-5 / layer decay 0.65, 0.85 | c33 | sweep (gate passed: c33 vs c14 flips4 −0.0043 [−0.0071, −0.0016]) | | | | | | queued (after c40, c42) |
 | c12_drop0-5 (nest) | c12 | T52 nested check: does training on more photographs help | | | drop-fold ensemble +0.0066 [+0.0023, +0.0112] vs 3 full-data seeds | | | done: final models are trained on every photograph |
@@ -91,12 +91,12 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c37_cnx_pseudo | c32 | + pseudo-labels from the c32 + c33 calibrated blend (T55, `pseudo/c32c33_cal`) (seed 42) | CNX-T DINOv3 | 0.0917 | −0.0009 [−0.0031, +0.0015] | −0.0013 [−0.0038, +0.0012] | | promising, inside the noise; seeds 1 2 parked (balancing first) |
 | c38_cnx_ep24 | c32 | 24 epochs (seed 42) | CNX-T DINOv3 | 0.0939 | +0.0013 [−0.0005, +0.0030] | +0.0009 [−0.0008, +0.0026] | | worse on the test-weighted score (+0.0028 [+0.0005, +0.0051]); seeds 1 2 parked, not worth resuming |
 | c40_vitb_ep24 | c33 | 24 epochs | ViT-B DINOv3 | | | | | queued |
-| c42_cnx_maskch | c32 | page mask as a second input channel (T12) | CNX-T DINOv3 | | | | | queued |
+| c42_cnx_maskch | c32 | page mask as a second input channel (T12) (seed 42) | CNX-T DINOv3 | 0.0939 | +0.0013 [−0.0001, +0.0028] | +0.0012 | | worse-leaning (weighted +0.0022 [+0.0003, +0.0042]); seeds 1 2 running by the +0.008 rule |
 | c32_tta_shift | c32 | test-time ±16 px shifts added to the four flips (T60), re-predicted | | 0.0937 | −0.0002 [−0.0005, +0.0001] | −0.0003 [−0.0005, −0.0000] | | no effect on the blend (0.0881 vs 0.0882): not adopted |
 | c33_tta_shift | c33 | the same on the ViT | | 0.0926 | +0.0003 [+0.0000, +0.0006] | +0.0003 [+0.0001, +0.0006] | | worse |
 | c32_fp16, c41_cnx_ssl | c32 | on Kaggle T4s in float16: c32, and c32 from the p1 backbone (T56 masked feature prediction on train + test pixels) | CNX-T DINOv3 | | | | | Kaggle (smoke test first) |
 | c7_rectv4m3 | | config only (5 Dec), never run | | | | | | empty folder |
-| c46_r50_arniqa | c32 | ResNet-50 from ARNIQA's quality-aware encoder (user: allowed), lr 1e-4 | ResNet-50 IQA | | | | | 3070, seed 42 (skip the rest at +0.02) |
+| c46_r50_arniqa | c32 | ResNet-50 from ARNIQA's quality-aware encoder (user: allowed), lr 1e-4 (seed 42) | ResNet-50 IQA | 0.1228 | +0.0302 [+0.0249, +0.0356] | +0.0257 | | rejected (> +0.02) |
 | c47_r50_contrique | c32 | ResNet-50 from CONTRIQUE's encoder, lr 1e-4 | ResNet-50 IQA | | | | | 3070, seed 42 |
 | c43_cnx_small_dinov3 | c32 | DINOv3 ConvNeXt-S | CNX-S DINOv3 | | | | | 3070, seed 42 |
 | c44_cnx_small_in22k | c32 | ImageNet-22k ConvNeXt-S, lr 1e-4, drop path 0.2 | CNX-S IN22k | | | | | 3070, seed 42 |
