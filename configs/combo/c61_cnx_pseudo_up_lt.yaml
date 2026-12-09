@@ -1,0 +1,5 @@
+# c61 = c60 with pseudo-labels from the linear_test-corrected teacher (data/work/pseudo/c32c33_lintest), whose low labels
+# are least overstated (+0.090 below 0.2 vs +0.110): upsampling the low pseudo-labelled photographs amplifies their bias,
+# so it matters most here (9 Dec, user: pseudo-labels with balancing for the low end). One change; against c60.
+base: c60_cnx_pseudo_up.yaml
+train: {pseudo: {dir: data/work/pseudo/c32c33_lintest}}

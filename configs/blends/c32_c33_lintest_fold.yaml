@@ -1,0 +1,6 @@
+# Teacher for c61's pseudo-labels (9 Dec): c32 + c33 fold models, 50/50, linear_test, the correction with the smallest
+# bias below 0.2 (+0.090 vs +0.110 linear, +0.112 shift_band; logs/_cal_order.py).
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear_test
