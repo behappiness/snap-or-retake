@@ -1,0 +1,5 @@
+# c58 = c32 with self-training pseudo-labels (9 Dec, user): the ConvNeXt's own fold seed ensemble with shift_band
+# (data/work/pseudo/c32self_shift), so the family keeps its own view (c37's blend teacher raised its error correlation
+# with the ViT from 0.796 to 0.856 and made the pair worse). One change; against c32, seed 42.
+base: c32_cnx_all2.yaml
+train: {pseudo: {dir: data/work/pseudo/c32self_shift}}

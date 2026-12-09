@@ -1,0 +1,6 @@
+# c60 = c37 with the pseudo-labelled test photographs balanced by their pseudo-labels (9 Dec, user): labelled photographs
+# once per epoch as in c37; test photographs: nothing downsampled, bins below the largest lifted by ratio 0.25
+# (tricks.PseudoBalanced). They are other pages than the training ones, so their low ones can be drawn more often
+# without repeating the few low training pages. One change; against c37 (seed 42).
+base: c37_cnx_pseudo.yaml
+train: {pseudo: {dir: data/work/pseudo/c32c33_cal, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}

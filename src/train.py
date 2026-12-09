@@ -187,7 +187,14 @@ def main() -> None:
         g = torch.Generator().manual_seed(cfg["seed"])
         sampler = None
         bins = (t.get("sampling") or {}).get("bins")
-        if augment and bins:                        # 8 Dec: label bins balanced toward a target (tricks.BinBalanced)
+        pbins = pl.get("bins") if augment and n_pseudo else None
+        if pbins:                                   # 9 Dec: the pseudo-labelled photographs balanced by their labels
+            if t.get("sampling") or pairs or np.ndim(targets) == 2:
+                raise ValueError("train.pseudo.bins: not with train.sampling, page pairs or auxiliary targets")
+            b = tricks.check(dict(pbins), {"width", "ratio", "target", "min_bin"}, "train.pseudo.bins")
+            sampler = tricks.PseudoBalanced(len(paths) - n_pseudo, targets[-n_pseudo:], float(b.get("width", 0.05)),
+                                            float(b["ratio"]), b.get("target", "max"), int(b.get("min_bin", 10)), g)
+        elif augment and bins:                      # 8 Dec: label bins balanced toward a target (tricks.BinBalanced)
             if set(t["sampling"]) != {"bins"} or n_pseudo or pairs:
                 raise ValueError("train.sampling.bins stands alone: no other sampling weights, pseudo-labels or page pairs")
             b = tricks.check(dict(bins), {"width", "ratio", "target", "min_bin"}, "train.sampling.bins")

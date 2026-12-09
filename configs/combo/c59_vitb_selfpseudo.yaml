@@ -1,0 +1,4 @@
+# c59 = c33 with self-training pseudo-labels (9 Dec, user): the ViT's own fold seed ensemble with shift_band
+# (data/work/pseudo/c33self_shift). One change; against c33, seed 42.
+base: c33_vitb_all2.yaml
+train: {pseudo: {dir: data/work/pseudo/c33self_shift}}

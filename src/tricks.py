@@ -218,6 +218,24 @@ class BinBalanced(torch.utils.data.Sampler):
         return iter(self.epoch().tolist())
 
 
+class PseudoBalanced(torch.utils.data.Sampler):
+    """9 Dec (user): the labelled photographs once each per epoch, the pseudo-labelled test photographs drawn by the bin
+    rule over their pseudo-labels (BinBalanced). The labelled ones are left as they are: balancing them repeats the few
+    low pages (c48-c53, worse); the test photographs are other pages, so their low ones can be drawn more often."""
+
+    def __init__(self, n_labelled: int, pseudo_y, width: float, ratio: float, target, min_bin: int,
+                 generator: torch.Generator):
+        self.n = n_labelled
+        self.pseudo = BinBalanced(pseudo_y, width, ratio, target, min_bin, generator)
+
+    def __len__(self) -> int:
+        return self.n + len(self.pseudo)
+
+    def __iter__(self):
+        idx = np.concatenate([np.arange(self.n), self.n + self.pseudo.epoch()])
+        return iter(self.pseudo.rng.permutation(idx).tolist())
+
+
 class PageBatches(torch.utils.data.Sampler):
     """T73: training batches that open with `pairs` pairs of photographs of one page.
 

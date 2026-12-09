@@ -1,0 +1,6 @@
+# Self-training teacher (9 Dec): c33's own fold seed ensemble with the shift_band correction, so its pseudo-labels keep
+# the family's own view (c37's blend teacher pulled the ConvNeXt toward the ViT: error correlation 0.796 -> 0.856).
+groups: {c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c33: 1.0}
+calibrate: shift_band

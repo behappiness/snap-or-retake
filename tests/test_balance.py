@@ -75,3 +75,14 @@ def test_target_max_downsamples_nothing_and_lifts_the_rest():
     for g, k in zip(s.groups, s.k, strict=True):
         assert k >= len(g) and k == round(len(g) + 0.1 * (big - len(g)))
     assert len(s) > len(y)
+
+
+def test_pseudo_balanced_keeps_the_labelled_once_and_lifts_low_pseudo_labels():
+    from src.tricks import PseudoBalanced
+    rng = np.random.default_rng(1)
+    pseudo = np.concatenate([rng.uniform(0, 0.2, 40), rng.uniform(0.95, 1, 400)])
+    s = PseudoBalanced(100, pseudo, 0.05, 0.25, "max", 10, torch.Generator().manual_seed(0))
+    e = np.array(list(iter(s)))
+    counts = np.bincount(e, minlength=540)
+    assert len(e) == len(s) and (counts[:100] == 1).all()             # labelled: exactly once
+    assert counts[100:140].mean() > 1.5 > counts[140:].mean() >= 1     # low pseudo-labels drawn more, none dropped
