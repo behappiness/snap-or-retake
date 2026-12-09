@@ -1,0 +1,4 @@
+# c62 = c33 starting from the p3 backbone (T56, 16 epochs on a 3090; models/pretrain/p3_vit): one change against
+# c33, and against c56 (p2, 6 epochs) for whether the longer pretraining adds.
+base: c33_vitb_all2.yaml
+model: {init_backbone: models/pretrain/p3_vit/backbone.pt}

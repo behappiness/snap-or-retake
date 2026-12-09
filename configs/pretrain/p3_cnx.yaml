@@ -1,0 +1,5 @@
+# p3 = p1 on a 3090 (bfloat16, like c32), longer and faster: 16 epochs instead of 10 and lr 3e-5 instead of 1e-5
+# (two changes; 10 Dec). p1 stalled by epoch 8 (loss 0.123) and fine-tuned to no effect (c41 −0.0001): a backbone
+# barely moved by lr 1e-5 adds nothing. Fine-tuned as c63 against c32.
+base: ../combo/c32_cnx_all2.yaml
+pretrain: {epochs: 16, lr: 3.0e-5}

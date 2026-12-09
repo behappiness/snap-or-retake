@@ -1,0 +1,4 @@
+# p3 = p2 on a 3090 (bfloat16, like c33) with 16 epochs instead of 6: p2's loss was still falling when the T4's
+# time ran out (10 Dec). Fine-tuned as c62 against c33 and c56 (p2).
+base: ../combo/c33_vitb_all2.yaml
+pretrain: {epochs: 16}
