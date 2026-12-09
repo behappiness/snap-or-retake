@@ -1,0 +1,4 @@
+# c56 = c33 starting from the p2 backbone (T56 masked feature prediction on train + test pixels, 6 epochs on Kaggle's
+# T4s; models/pretrain/p2_vit). Fine-tuned on a 3090 in bfloat16 like c33: one change, against c33's seed 42.
+base: c33_vitb_all2.yaml
+model: {init_backbone: models/pretrain/p2_vit/backbone.pt}
