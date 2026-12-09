@@ -75,7 +75,7 @@ def find_page(grey: np.ndarray) -> tuple[np.ndarray, str, float]:
 
 
 def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False,
-                  refine: bool = False) -> tuple[np.ndarray, str, float]:
+                  refine: bool = False, refine_iou: bool = False) -> tuple[np.ndarray, str, float]:
     """T3: the corners of the SAM page mask; Otsu when the mask is missing, empty, or uncertain (200)
     unless `uncertain`: on the 1841 hand-marked photographs the ranker's choice beats Otsu at every
     confidence (p < 0.9: 65% right against 8%; Otsu often falls back to the whole frame)."""
@@ -85,12 +85,12 @@ def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False,
         q, method, share = find_page(grey)
         return q, f"otsu_{method}", share
     h, w = grey.shape
-    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w), refine)
+    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w), refine, refine_iou)
     return q, f"sam_{method}", share
 
 
 def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int],
-               refine: bool = False) -> tuple[np.ndarray, str, float]:
+               refine: bool = False, refine_iou: bool = False) -> tuple[np.ndarray, str, float]:
     """Four corners (full-resolution coordinates) of the largest bright region of a small binary mask.
 
     `refine` (9 Dec, --refine): a clean quadrilateral's corners are refitted to the page's sides (refit_sides)."""
@@ -113,8 +113,12 @@ def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int],
         if len(ap) == 4 and cv2.isContourConvex(ap) and cv2.contourArea(ap) > 0.85 * cv2.contourArea(hull):
             q = order(ap.reshape(4, 2).astype(np.float32))
             if plausible(q):
-                if refine:
+                if refine or refine_iou:
                     r = refit_sides(c, q, mask)
+                    if refine_iou:
+                        best = max_iou(q if r is None else r, mask)
+                        if best is not None:
+                            return order(best * scale), "quad_iou", float(area)
                     if r is not None:
                         return order(r * scale), "quad_refit", float(area)
                 return order(q * scale), "quad", float(area)
@@ -167,6 +171,35 @@ def refit_sides(contour: np.ndarray, q: np.ndarray, page: np.ndarray, max_move: 
     if np.abs(r - order(q.astype(np.float32))).max() > max_move * max(page.shape):
         return None
     return r if quad_iou(r, page) > quad_iou(q.astype(np.float32), page) else None
+
+
+def max_iou(q: np.ndarray, page: np.ndarray, max_move: float = 0.05) -> np.ndarray | None:
+    """9 Dec (user): the quadrilateral of highest IoU with the page mask itself (uncertain parts and specks kept: the
+    clean-up only shapes the start), Nelder-Mead over the 8 coordinates from q (the side-line refit when it held: a
+    min-area-rectangle start misses perspective and stalled at IoU 0.97-0.98 on a sample, the refit start reached 0.995,
+    logs/_quadfit2.py). IoU at 4x the mask's resolution, the quad at 1/16 px. Kept only if convex, better, and no corner
+    moved more than `max_move` of the mask's long side."""
+    from scipy.optimize import minimize
+    s = 4
+    big = cv2.resize((page > 0).astype(np.uint8), (page.shape[1] * s, page.shape[0] * s),
+                     interpolation=cv2.INTER_NEAREST).astype(bool)
+    ys, xs = np.nonzero(big)
+    pad = 40 * s
+    y0, x0 = max(ys.min() - pad, 0), max(xs.min() - pad, 0)
+    crop = big[y0:min(ys.max() + pad, big.shape[0]), x0:min(xs.max() + pad, big.shape[1])]
+    area = big.sum()
+
+    def iou(z):
+        poly = np.zeros(crop.shape, np.uint8)
+        cv2.fillPoly(poly, [np.round((z.reshape(4, 2) * s - [x0, y0]) * 16).astype(np.int32)], 1, shift=4)
+        inter = np.logical_and(poly, crop).sum()
+        return inter / (area + poly.sum() - inter)
+    start = order(q.astype(np.float32)).ravel().astype(np.float64)
+    res = minimize(lambda z: -iou(z), start, method="Nelder-Mead", options={"maxiter": 1600, "xatol": 0.05, "fatol": 1e-6})
+    r = order(res.x.reshape(4, 2).astype(np.float32))
+    if not cv2.isContourConvex(r.reshape(-1, 1, 2)) or np.abs(r - start.reshape(4, 2)).max() > max_move * max(page.shape):
+        return None
+    return r if -res.fun > iou(start) else None
 
 
 def plausible(q: np.ndarray) -> bool:
@@ -233,6 +266,8 @@ def main() -> None:
                     help="--corners sam: below this ranker confidence, the whole photograph (0: never)")
     ap.add_argument("--refine", action="store_true",
                     help="--corners sam: refit a clean quadrilateral's corners to the page's sides (9 Dec)")
+    ap.add_argument("--refine-iou", action="store_true",
+                    help="--corners sam: then maximise the quadrilateral's IoU with the page mask (9 Dec)")
     ap.add_argument("--margin", type=float, default=0.0,
                     help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
@@ -252,7 +287,7 @@ def main() -> None:
                 quad, method, share = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32), "lowp_frame", 1.0
             elif a.corners == "sam":
                 quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png", a.use_uncertain,
-                                                    a.refine)
+                                                    a.refine, a.refine_iou)
             else:
                 quad, method, share = find_page(grey)
             page = warp(grey, quad, a.height, a.margin) if a.mode == "warp" else crop(grey, quad, a.height)

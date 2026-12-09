@@ -1,8 +1,10 @@
-# c55 = c32 with the rect view's corners refitted to the page's sides (9 Dec, user: rectify.py --refine; quad-to-mask
-# IoU 0.983 -> 0.993 on the sam_quad photographs, logs/_quadfit.py): data/work/rect_v5r_p05, built as rect_v5_p05
-# plus --refine. One change; against c32, seed 42.
+# c55 = c32 with the rect view's corners fitted to the page mask (9 Dec, user): data/work/rect_v5i_p05, built as
+# rect_v5_p05 plus --refine-iou: the side-line refit (rectify.refit_sides), then the IoU with the original page mask
+# maximised over the 8 corner coordinates (rectify.max_iou). Quad-to-mask IoU 0.983 -> 0.995 on a sample
+# (logs/_quadfit2.py); 1735 of 1767 train and 1557 of 1570 test sam_quad photographs changed. One change; against c32,
+# seed 42. (The side-line-only view, rect_v5r_p05, is built too.)
 base: c32_cnx_all2.yaml
 data:
   views:
   - {}
-  - {work: data/work/rect_v5r_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}
+  - {work: data/work/rect_v5i_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}
