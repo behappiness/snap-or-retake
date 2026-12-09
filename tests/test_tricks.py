@@ -286,3 +286,22 @@ def test_shift_band_pushes_away_from_the_train_mean_by_the_band_noise():
     c = Calibrator("shift_band").fit(p, y)
     q = c(np.array([0.2, 0.5, 0.75, 0.97]))
     assert q[0] < 0.2 and q[1] < 0.5 and abs(q[2] - 0.75) < 0.02 and q[3] <= 1.0
+
+
+def test_shift_gap_moves_disputed_photographs_further_and_needs_two_groups():
+    """blend calibrate shift_gap: where the two families disagree more, the label-shift adjustment moves further."""
+    import numpy as np
+    import pytest
+
+    from src.blend import Blend, Calibrator
+    rng = np.random.default_rng(0)
+    y = rng.uniform(0, 1, 3000)
+    gap = rng.uniform(0, 0.2, len(y))
+    p = np.clip(y + rng.normal(0, 0.02 + gap), 0, 1)           # the noise grows with the gap
+    c = Calibrator("shift_gap").fit(p, y, gap)
+    q = c(np.array([0.3, 0.3]), np.array([0.0, 0.2]))
+    assert q[1] < q[0] < 0.3                                   # below the mean: moved down, more where disputed
+    with pytest.raises(ValueError):
+        c(np.array([0.3]))
+    with pytest.raises(SystemExit):
+        Blend({"groups": {"a": ["x"]}, "calibrate": "shift_gap"})

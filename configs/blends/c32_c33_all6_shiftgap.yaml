@@ -1,0 +1,6 @@
+# The six-seed all-data pair with shift_gap (9 Dec): fold versions' OOF 0.0875 / 0.0961 (shift_band 0.0878 / 0.0965).
+groups: {c32: [models/combo/c32_cnx_all2], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: shift_gap
+test_from: {c32: data/work/allpreds/c32_all6.csv, c33: data/work/allpreds/c33_all.csv}

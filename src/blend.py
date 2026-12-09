@@ -8,7 +8,7 @@ A blend is a yaml file (configs/blends/*.yaml):
     method: fixed                 # fixed | mean | caruana | nnls | rank
     weights: {photo: 0.5, rect: 0.5}   # method fixed only
     caruana_iters: 50             # greedy forward selection with replacement (Caruana et al. 2004)
-    calibrate: null               # null | linear | linear_test | logit_test | shift_band | isotonic (T61), fitted on the out-of-fold rows
+    calibrate: null               # null | linear | linear_test | logit_test | shift_band | shift_gap | isotonic (T61), fitted on the out-of-fold rows
     test_dir: data/work/testpreds # <folder name>.csv with a `mean` column (scripts/test_preds.py)
     test_from: {photo: data/work/allpreds/x_all.csv}   # T52: a group's test predictions from models trained on
                                   # every photograph (logs/all_data.sh); its weights and calibration still come
@@ -92,6 +92,20 @@ def _sigmoid(z):
     return 1 / (1 + np.exp(-z))
 
 
+def _gap_design(p, gap):
+    p, gap = np.asarray(p, float), np.asarray(gap, float)
+    return np.c_[np.ones(len(p)), gap ** 2, p, p ** 2]
+
+
+def _label_shift(p: np.ndarray, s: np.ndarray) -> np.ndarray:
+    """E[y] under N(p, s^2) on [0, 1] reweighted by test_weights (p_test / p_train): shift_band and shift_gap."""
+    from src.results import SPREAD, TRAIN_MEAN
+    grid = np.linspace(0, 1, 401)
+    k = np.exp(-0.5 * ((grid[None, :] - p[:, None]) / np.maximum(s, 1e-3)[:, None]) ** 2)
+    k = k * (1 + SPREAD * (grid - TRAIN_MEAN) ** 2)
+    return (k * grid).sum(1) / k.sum(1)
+
+
 class Calibrator:
     """T61 a monotone map of the blend fitted on out-of-fold rows: linear a + b p, or isotonic.
 
@@ -100,15 +114,20 @@ class Calibrator:
     logit_test: sigmoid(a logit(p) + b) with the same weights, a map that bends at the ends (8 Dec).
     shift_band: the label-shift adjustment of Balanced MSE (Ren et al. 2022): the prediction as N(p, s^2) on
     [0, 1], reweighted by test_weights (p_test / p_train), predicts its mean; s is the residual sd of the
-    out-of-fold rows in five quantile bands of p, since the models are surer near 1 (logs/_bayes_shift.py)."""
+    out-of-fold rows in five quantile bands of p, since the models are surer near 1 (logs/_bayes_shift.py).
+    shift_gap: the same adjustment with each photograph's own noise, s^2 = a + b gap^2 + c p + d p^2, fitted by least
+    squares on the out-of-fold squared residuals; gap = |group 1 - group 2|, the two families' disagreement on that
+    photograph (one image's own predictions). Needs exactly two groups (9 Dec, logs/_cal_better.py)."""
 
     def __init__(self, kind: str | None):
-        if kind not in (None, "linear", "linear_test", "logit_test", "shift_band", "isotonic"):
-            raise SystemExit(f"blend.calibrate must be null, linear, linear_test, logit_test, shift_band or isotonic, "
-                             f"got {kind!r}")
+        if kind not in (None, "linear", "linear_test", "logit_test", "shift_band", "shift_gap", "isotonic"):
+            raise SystemExit(f"blend.calibrate must be null, linear, linear_test, logit_test, shift_band, shift_gap or "
+                             f"isotonic, got {kind!r}")
         self.kind = kind
 
-    def fit(self, p, y):
+    def fit(self, p, y, gap=None):
+        if self.kind == "shift_gap" and gap is None:
+            raise ValueError("calibrate shift_gap needs each photograph's gap between the two groups")
         if self.kind == "linear":
             self.ab = np.polyfit(p, y, 1)
         elif self.kind == "linear_test":
@@ -125,26 +144,34 @@ class Calibrator:
             self.edges = np.quantile(p, np.linspace(0, 1, 6))[1:-1]
             band = np.searchsorted(self.edges, p)
             self.sd = np.array([np.std(y[band == j] - p[band == j]) for j in range(5)])
+        elif self.kind == "shift_gap":
+            self.coef = np.linalg.lstsq(_gap_design(p, gap), (np.asarray(y) - p) ** 2, rcond=None)[0]
         elif self.kind == "isotonic":
             from sklearn.isotonic import IsotonicRegression
             self.iso = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(p, y)
         return self
 
-    def __call__(self, p):
+    def __call__(self, p, gap=None):
+        if self.kind == "shift_gap" and gap is None:
+            raise ValueError("calibrate shift_gap needs each photograph's gap between the two groups")
         if self.kind in ("linear", "linear_test"):
             return np.clip(np.polyval(self.ab, p), 0, 1)
         if self.kind == "logit_test":
             return _sigmoid(self.ab[0] * _logit(p) + self.ab[1])
         if self.kind == "shift_band":
-            from src.results import SPREAD, TRAIN_MEAN
             p = np.asarray(p, float)
-            grid = np.linspace(0, 1, 401)
-            s = self.sd[np.searchsorted(self.edges, p)]
-            k = np.exp(-0.5 * ((grid[None, :] - p[:, None]) / s[:, None]) ** 2) * (1 + SPREAD * (grid - TRAIN_MEAN) ** 2)
-            return (k * grid).sum(1) / k.sum(1)
+            return _label_shift(p, self.sd[np.searchsorted(self.edges, p)])
+        if self.kind == "shift_gap":
+            p = np.asarray(p, float)
+            return _label_shift(p, np.sqrt(np.clip(_gap_design(p, gap) @ self.coef, 1e-5, None)))
         if self.kind == "isotonic":
             return self.iso.predict(p)
         return p
+
+
+def _gap(X: np.ndarray) -> np.ndarray | None:
+    """Each photograph's disagreement between the first two groups (shift_gap); None for fewer than two."""
+    return np.abs(X[:, 0] - X[:, 1]) if X.shape[1] >= 2 else None
 
 
 class Blend:
@@ -159,6 +186,8 @@ class Blend:
         if self.method not in METHODS:
             raise SystemExit(f"blend.method must be one of {METHODS}, got {self.method!r}")
         self.cal = c.get("calibrate")
+        if self.cal == "shift_gap" and len(self.groups) != 2:
+            raise SystemExit(f"blend.calibrate shift_gap needs exactly two groups, got {len(self.groups)}")
         self.test_dir = Path(c.get("test_dir", "data/work/testpreds"))
         self.test_from = {g: Path(f) for g, f in (c.get("test_from") or {}).items()}
         if set(self.test_from) - set(self.groups):
@@ -190,8 +219,8 @@ class Blend:
             tr, te = (fold != k) & ok, fold == k
             w = weights_for(self.method, Xa[tr], y[tr], names, self.c)
             self.fold_weights[int(k)] = w
-            cal = Calibrator(self.cal).fit(combine(self.method, Xa[tr], w, Xa[tr]), y[tr])
-            out[te] = cal(combine(self.method, Xa[te], w, Xa[tr]))
+            cal = Calibrator(self.cal).fit(combine(self.method, Xa[tr], w, Xa[tr]), y[tr], _gap(Xa[tr]))
+            out[te] = cal(combine(self.method, Xa[te], w, Xa[tr]), _gap(Xa[te]))
         return pd.DataFrame({"usability": y, "eval_ok": ok.astype(int), "fold": fold, "pred": out}, index=X.index)
 
     def fit_all(self, exclude_fold: int | None = None):
@@ -204,7 +233,7 @@ class Blend:
         self.names = list(X.columns)
         self.ref = X.to_numpy()[ok]
         self.w = weights_for(self.method, self.ref, y[ok], self.names, self.c)
-        self.calibrator = Calibrator(self.cal).fit(combine(self.method, self.ref, self.w, self.ref), y[ok])
+        self.calibrator = Calibrator(self.cal).fit(combine(self.method, self.ref, self.w, self.ref), y[ok], _gap(self.ref))
         return self
 
     # ---------------------------------------------------------------- test
@@ -235,5 +264,5 @@ class Blend:
                 parts.append(d[column])
             cols[g] = pd.concat(parts, axis=1).mean(axis=1, skipna=False)
         X = pd.DataFrame(cols)[self.names].dropna()
-        p = self.calibrator(combine(self.method, X.to_numpy(), self.w, self.ref))
+        p = self.calibrator(combine(self.method, X.to_numpy(), self.w, self.ref), _gap(X.to_numpy()))
         return pd.Series(np.clip(p, 0, 1), index=X.index, name="usability")
