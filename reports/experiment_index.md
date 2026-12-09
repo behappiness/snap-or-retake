@@ -91,7 +91,7 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c37_cnx_pseudo | c32 | + pseudo-labels from the c32 + c33 calibrated blend (T55, `pseudo/c32c33_cal`) (seed 42) | CNX-T DINOv3 | 0.0917 | −0.0009 [−0.0031, +0.0015] | −0.0013 [−0.0038, +0.0012] | | promising, inside the noise; seeds 1 2 parked (balancing first) |
 | c38_cnx_ep24 | c32 | 24 epochs (seed 42) | CNX-T DINOv3 | 0.0939 | +0.0013 [−0.0005, +0.0030] | +0.0009 [−0.0008, +0.0026] | | worse on the test-weighted score (+0.0028 [+0.0005, +0.0051]); seeds 1 2 parked, not worth resuming |
 | c40_vitb_ep24 | c33 | 24 epochs | ViT-B DINOv3 | | | | | queued |
-| c42_cnx_maskch | c32 | page mask as a second input channel (T12) (seed 42) | CNX-T DINOv3 | 0.0939 | +0.0013 [−0.0001, +0.0028] | +0.0012 | | worse-leaning (weighted +0.0022 [+0.0003, +0.0042]); seeds 1 2 running by the +0.008 rule |
+| c42_cnx_maskch | c32 | page mask as a second input channel (T12) | CNX-T DINOv3 | 0.0948 | +0.0009 [+0.0000, +0.0018] | +0.0007 [−0.0003, +0.0017] | | dropped: worse on the test-weighted score, +0.0014 [+0.0004, +0.0023]; ensemble 0.0931 vs 0.0928 |
 | c32_tta_shift | c32 | test-time ±16 px shifts added to the four flips (T60), re-predicted | | 0.0937 | −0.0002 [−0.0005, +0.0001] | −0.0003 [−0.0005, −0.0000] | | no effect on the blend (0.0881 vs 0.0882): not adopted |
 | c33_tta_shift | c33 | the same on the ViT | | 0.0926 | +0.0003 [+0.0000, +0.0006] | +0.0003 [+0.0001, +0.0006] | | worse |
 | c32_fp16, c41_cnx_ssl | c32 | on Kaggle T4s in float16: c32, and c32 from the p1 backbone (T56 masked feature prediction on train + test pixels) | CNX-T DINOv3 | | | | | Kaggle (smoke test first) |
