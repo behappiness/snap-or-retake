@@ -1,0 +1,6 @@
+# 9 Dec: the pseudo-label decision on the folds: c37_cnx_pseudo (3 seeds) + c33 fold models (3 seeds), 50/50,
+# linear_test; the reference is c32_c33_lintest_fold (the same with c32).
+groups: {c32: [models/combo/c37_cnx_pseudo], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear_test
