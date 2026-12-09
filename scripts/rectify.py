@@ -74,7 +74,8 @@ def find_page(grey: np.ndarray) -> tuple[np.ndarray, str, float]:
     return corners_of(mask, 1 / s, (h, w))
 
 
-def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False) -> tuple[np.ndarray, str, float]:
+def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False,
+                  refine: bool = False) -> tuple[np.ndarray, str, float]:
     """T3: the corners of the SAM page mask; Otsu when the mask is missing, empty, or uncertain (200)
     unless `uncertain`: on the 1841 hand-marked photographs the ranker's choice beats Otsu at every
     confidence (p < 0.9: 65% right against 8%; Otsu often falls back to the whole frame)."""
@@ -84,12 +85,15 @@ def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False) ->
         q, method, share = find_page(grey)
         return q, f"otsu_{method}", share
     h, w = grey.shape
-    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w))
+    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w), refine)
     return q, f"sam_{method}", share
 
 
-def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int]) -> tuple[np.ndarray, str, float]:
-    """Four corners (full-resolution coordinates) of the largest bright region of a small binary mask."""
+def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int],
+               refine: bool = False) -> tuple[np.ndarray, str, float]:
+    """Four corners (full-resolution coordinates) of the largest bright region of a small binary mask.
+
+    `refine` (9 Dec, --refine): a clean quadrilateral's corners are refitted to the page's sides (refit_sides)."""
     h, w = shape
     cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     full = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
@@ -109,12 +113,60 @@ def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int]) -> tuple[
         if len(ap) == 4 and cv2.isContourConvex(ap) and cv2.contourArea(ap) > 0.85 * cv2.contourArea(hull):
             q = order(ap.reshape(4, 2).astype(np.float32))
             if plausible(q):
+                if refine:
+                    r = refit_sides(c, q, mask)
+                    if r is not None:
+                        return order(r * scale), "quad_refit", float(area)
                 return order(q * scale), "quad", float(area)
             break
     # no clean quadrilateral (a corner held by a hand, a page cut by the frame):
     # the rotated bounding rectangle of the page region, a crop without shear
     q = order(cv2.boxPoints(cv2.minAreaRect(c)).astype(np.float32))
     return order(q * scale), "rect", float(area)
+
+
+def quad_iou(q: np.ndarray, page: np.ndarray, s: int = 4) -> float:
+    """IoU of a quadrilateral (mask coordinates) with a binary mask, both drawn at s x the mask's resolution."""
+    big = cv2.resize((page > 0).astype(np.uint8), (page.shape[1] * s, page.shape[0] * s), interpolation=cv2.INTER_NEAREST)
+    poly = np.zeros_like(big)
+    cv2.fillPoly(poly, [np.round(q * s * 16).astype(np.int32)], 1, shift=4)
+    return np.logical_and(poly, big).sum() / max(np.logical_or(poly, big).sum(), 1)
+
+
+def refit_sides(contour: np.ndarray, q: np.ndarray, page: np.ndarray, max_move: float = 0.05) -> np.ndarray | None:
+    """9 Dec: the quadrilateral that follows the page's edges: every outline point of the mask goes to the nearest side
+    of q, a robust (Huber) line is fitted per side, and neighbouring lines are intersected. The corners of approxPolyDP
+    are hull vertices, a few pixels off where a corner is rounded or curled; on rect_v5_p05's sam_quad photographs the
+    refit raised the mask IoU from 0.983 to 0.993 (logs/_quadfit.py). Kept only if convex, better by IoU, and no
+    corner moves more than `max_move` of the mask's long side; else None (the old corners stay)."""
+    pts = contour.reshape(-1, 2).astype(np.float64)
+    dist = []
+    for k in range(4):
+        a, b = q[k].astype(np.float64), q[(k + 1) % 4].astype(np.float64)
+        t = np.clip(((pts - a) @ (b - a)) / max((b - a) @ (b - a), 1e-9), 0, 1)
+        dist.append(np.linalg.norm(pts - (a + t[:, None] * (b - a)), axis=1))
+    side = np.argmin(np.stack(dist, 1), 1)
+    lines = []
+    for k in range(4):
+        p = pts[side == k]
+        if len(p) < 10:
+            return None
+        vx, vy, x0, y0 = cv2.fitLine(p.astype(np.float32), cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+        lines.append((np.array([x0, y0]), np.array([vx, vy])))
+    out = []
+    for k in range(4):                                # corner k joins side k - 1 (into it) and side k (out of it)
+        (p1, d1), (p2, d2) = lines[k - 1], lines[k]
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) < 1e-6:
+            return None
+        t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den
+        out.append(p1 + t * d1)
+    r = order(np.array(out, np.float32))
+    if not cv2.isContourConvex(r.reshape(-1, 1, 2)):
+        return None
+    if np.abs(r - order(q.astype(np.float32))).max() > max_move * max(page.shape):
+        return None
+    return r if quad_iou(r, page) > quad_iou(q.astype(np.float32), page) else None
 
 
 def plausible(q: np.ndarray) -> bool:
@@ -179,6 +231,8 @@ def main() -> None:
                     help="--corners sam: use uncertain masks too, instead of falling back to Otsu")
     ap.add_argument("--min-p", type=float, default=0.0,
                     help="--corners sam: below this ranker confidence, the whole photograph (0: never)")
+    ap.add_argument("--refine", action="store_true",
+                    help="--corners sam: refit a clean quadrilateral's corners to the page's sides (9 Dec)")
     ap.add_argument("--margin", type=float, default=0.0,
                     help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
@@ -197,7 +251,8 @@ def main() -> None:
                 h, w = grey.shape
                 quad, method, share = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32), "lowp_frame", 1.0
             elif a.corners == "sam":
-                quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png", a.use_uncertain)
+                quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png", a.use_uncertain,
+                                                    a.refine)
             else:
                 quad, method, share = find_page(grey)
             page = warp(grey, quad, a.height, a.margin) if a.mode == "warp" else crop(grey, quad, a.height)
