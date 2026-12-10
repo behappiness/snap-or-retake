@@ -1,0 +1,7 @@
+# c64 = c32 on the final page data (10 Dec, user; T82b): bgaug masks mask_final4 (the corrected hand marks on train, SAM v5
+# on test; c32 used mask_final, SAM v4 on test) and the rect view rect_v7_p05 (4 training views re-picked, test views as
+# v5). The base of every ConvNeXt run after the c62/c63 seeds; nothing else changes.
+base: c32_cnx_all2.yaml
+data:
+  mask_dir: mask_final4
+  views: [{}, {work: data/work/rect_v7_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]

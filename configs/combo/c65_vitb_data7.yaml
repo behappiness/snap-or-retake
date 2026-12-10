@@ -1,0 +1,6 @@
+# c65 = c33 on the final page data (10 Dec, user; T82b): bgaug masks mask_final4 and the rect view rect_v7_p05, as c64.
+# The base of every ViT run after the c62/c63 seeds; nothing else changes.
+base: c33_vitb_all2.yaml
+data:
+  mask_dir: mask_final4
+  views: [{}, {work: data/work/rect_v7_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1088, 768]}]
