@@ -44,6 +44,7 @@ model:
   pretrained: true
   source: timm               # T36 timm | hf (Hugging Face AutoModel) | scratch (SmallCNN trunk, widths etc. below)
   pool: avg                  # avg | avgmax | gem | attn (T39 gated attention over positions) | textattn (T39 attention weighted by a text map)
+  pool_tokens: all           # ViT tokens pooled: all (CLS + registers + patches; the legacy pooling) | patch (patch tokens only; 10 Dec head check, c80)
   layers: null               # T40 extra backbone stages / blocks to pool and concatenate, e.g. [-2, -3]  MEASURED WORSE
   head: {kind: sigmoid, n_bins: 10, sigma: 0.05}   # T31 sigmoid | bins (softmax over bins, prediction = expectation)  bins MEASURED WORSE
   finetune: {mode: full, rank: 8, alpha: 16, last_n: 0, targets: null, train_norms: true}   # T41 full | lora | last_n (train only the last n stages/blocks)

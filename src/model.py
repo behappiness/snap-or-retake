@@ -193,6 +193,7 @@ class TimmRegressor(nn.Module):
       n_side       T14 standardised per-photo numbers concatenated before the head
       n_views      T15 several views; `streams` shared (one backbone) or separate
       pool         avg | avgmax | gem, or T39 attn / textattn (src/heads.py)
+      pool_tokens  ViT: pool all tokens (legacy) or the patch tokens only (no CLS, no registers)
       layers       T40 earlier stages/blocks pooled as well (forward_intermediates)
       head         T31 sigmoid (one logit) or bins (a softmax over bins)
       target       T32 the transform the network's output lives in (decode inverts it)
@@ -203,7 +204,8 @@ class TimmRegressor(nn.Module):
                  prior: float = 0.5, grad_checkpointing: bool = False, drop_path: float = 0.0,
                  in_chans: int = 1, timm_kwargs: dict | None = None, extra_chans: int = 0, n_side: int = 0,
                  n_views: int = 1, streams: str = "shared", head: dict | None = None,
-                 target: dict | None = None, layers=None, finetune: dict | None = None, source: str = "timm"):
+                 target: dict | None = None, layers=None, finetune: dict | None = None, source: str = "timm",
+                 pool_tokens: str = "all"):
         super().__init__()
         from src.heads import Decoder, make_pool
         if streams not in ("shared", "separate"):
@@ -219,7 +221,8 @@ class TimmRegressor(nn.Module):
         self.pool_kind = pool
         self.n_views, self.n_side = n_views, n_side
         layer_pool = "avg" if pool == "gem" else pool     # earlier layers: the same pooling, GeM as average
-        self.pools = nn.ModuleList([make_pool(pool, c)] + [make_pool(layer_pool, ch) for ch in self.layer_channels()])
+        self.pools = nn.ModuleList([make_pool(pool, c, pool_tokens)]
+                                   + [make_pool(layer_pool, ch, pool_tokens) for ch in self.layer_channels()])
         per_view = sum(pl.out_dim for pl in self.pools)
         self.drop = nn.Dropout(dropout)
         self.decoder = Decoder(head or {}, target or {})
@@ -445,7 +448,8 @@ def build_model(cfg: dict, prior: float = 0.5, pretrained: bool | None = None) -
     common = {"pretrained": pre, "pool": m.get("pool", "avg"), "dropout": m.get("dropout", 0.0), "prior": prior,
               "grad_checkpointing": m.get("grad_checkpointing", False), "drop_path": m.get("drop_path", 0.0),
               "timm_kwargs": m.get("timm_kwargs"), "head": m.get("head"),
-              "target": cfg.get("train", {}).get("target"), "source": m.get("source", "timm")}
+              "target": cfg.get("train", {}).get("target"), "source": m.get("source", "timm"),
+              "pool_tokens": m.get("pool_tokens", "all")}
     if d.get("tiles"):
         return TiledRegressor(name, **common)
     if m.get("source") == "scratch":                # T-proxy: SmallCNN's trunk inside TimmRegressor

@@ -54,11 +54,13 @@ class GeM(nn.Module):
 
 
 class Pool(nn.Module):
-    def __init__(self, kind: str, c: int, attn_dim: int = 128):
+    def __init__(self, kind: str, c: int, attn_dim: int = 128, tokens: str = "all"):
         super().__init__()
         if kind not in ("avg", "avgmax", "gem", "attn", "textattn"):
             raise ValueError(f"model.pool must be avg, avgmax, gem, attn or textattn, got {kind!r}")
-        self.kind = kind
+        if tokens not in ("all", "patch"):
+            raise ValueError(f"model.pool_tokens must be all or patch, got {tokens!r}")
+        self.kind, self.tokens = kind, tokens
         self.out_dim = 2 * c if kind == "avgmax" else c
         if kind == "gem":
             self.gem = GeM()
@@ -80,6 +82,8 @@ class Pool(nn.Module):
             a = torch.softmax(logit, dim=1)
             return (a.unsqueeze(-1) * t).sum(1)
         if f.ndim == 3:                                   # ViT tokens: over the tokens (legacy behaviour)
+            if self.tokens == "patch":                    # without CLS and registers: 21-30% of the channels'
+                f = f[:, getattr(bb, "num_prefix_tokens", 0):]    # maxima came from them (10 Dec head check)
             if self.kind == "avgmax":
                 return torch.cat([f.mean(1), f.amax(1)], dim=1)
             return f.mean(1)
@@ -90,8 +94,8 @@ class Pool(nn.Module):
         return f.mean((2, 3))
 
 
-def make_pool(kind: str, c: int) -> Pool:
-    return Pool(kind, c)
+def make_pool(kind: str, c: int, tokens: str = "all") -> Pool:
+    return Pool(kind, c, tokens=tokens)
 
 
 # ------------------------------------------------------------------ output

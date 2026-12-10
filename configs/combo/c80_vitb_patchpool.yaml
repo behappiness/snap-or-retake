@@ -1,0 +1,4 @@
+# c80 = c72 with the ViT pooled over its patch tokens only (10 Dec, user; T38 head check: 21-30% of the channels' maxima
+# came from the CLS and register tokens). One change; against c72 on its three seeds (42 1 2).
+base: c72_vitb_pv1.yaml
+model: {pool_tokens: patch}

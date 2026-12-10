@@ -71,6 +71,19 @@ def test_attention_pool_starts_as_average():
     assert torch.allclose(p(f, None, nn.Identity()), f.mean((2, 3)), atol=1e-5)
 
 
+def test_pool_tokens_patch_skips_the_prefix_tokens():
+    """c80: with pool_tokens patch the CLS and register tokens no longer reach the avg/max; all is the legacy pooling."""
+    bb = nn.Identity(); bb.num_prefix_tokens = 5
+    f = torch.randn(2, 5 + 12, 8)
+    f[:, :5] += 100.0                                     # prefix tokens that would own every maximum
+    patch = Pool("avgmax", 8, tokens="patch")(f, None, bb)
+    assert torch.allclose(patch, torch.cat([f[:, 5:].mean(1), f[:, 5:].amax(1)], 1))
+    legacy = Pool("avgmax", 8)(f, None, bb)
+    assert torch.allclose(legacy, torch.cat([f.mean(1), f.amax(1)], 1))
+    with pytest.raises(ValueError):
+        Pool("avgmax", 8, tokens="cls")
+
+
 def test_expand_input_keeps_the_function():
     conv = nn.Sequential(nn.Conv2d(1, 4, 3))
     x = torch.randn(1, 1, 9, 9)
