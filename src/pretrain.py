@@ -36,20 +36,40 @@ from src.model import build_model
 from src.optim import lr_at, param_groups
 
 
-def mask_cells(x: torch.Tensor, cells: tuple[int, int], ratio: float, fill: torch.Tensor):
-    """(x with random cells of an h x w grid set to `fill`, the (B, h, w) bool mask of those cells)."""
-    m = torch.rand(x.shape[0], *cells, device=x.device) < ratio
+def block_mask(n: int, cells: tuple[int, int], ratio: float, block: int, device) -> torch.Tensor:
+    """(n, h, w) bool: random block x block squares of cells, added until at least `ratio` of the cells are covered.
+
+    data2vec (after BEiT) masks contiguous blocks: a lone masked cell is filled in from its visible neighbours,
+    so the task teaches little about the photograph as a whole (10 Dec)."""
+    h, w = cells
+    m = torch.zeros(n, h, w, dtype=torch.bool)
+    for b in range(n):
+        while m[b].float().mean() < ratio:
+            i = int(torch.randint(0, max(h - block, 0) + 1, ()))
+            j = int(torch.randint(0, max(w - block, 0) + 1, ()))
+            m[b, i:i + block, j:j + block] = True
+    return m.to(device)
+
+
+def mask_cells(x: torch.Tensor, cells: tuple[int, int], ratio: float, fill: torch.Tensor, block: int = 1):
+    """(x with random cells of an h x w grid set to `fill`, the (B, h, w) bool mask of those cells).
+
+    block 1: every cell masked on its own with probability `ratio`; block > 1: block_mask's squares."""
+    if block == 1:
+        m = torch.rand(x.shape[0], *cells, device=x.device) < ratio
+    else:
+        m = block_mask(x.shape[0], cells, ratio, block, x.device)
     up = F.interpolate(m[:, None].float(), size=x.shape[-2:], mode="nearest").bool()
     return torch.where(up, fill.to(x.dtype), x), m
 
 
 def masked_loss(student: nn.Module, teacher: nn.Module, predictor: nn.Module, x: torch.Tensor,
-                ratio: float) -> torch.Tensor:
+                ratio: float, block: int = 1) -> torch.Tensor:
     """MSE between the predicted and the teacher's (layer-normalised) features at the masked cells of one view."""
     bb = student.backbones[0]
     with torch.no_grad():
         target = spatial(teacher.features(x)[0], x, teacher.backbones[0]).float()
-    xm, m = mask_cells(x, target.shape[-2:], ratio, student.in_mean)
+    xm, m = mask_cells(x, target.shape[-2:], ratio, student.in_mean, block)
     pred = predictor(spatial(student.features(xm)[0], xm, bb)).float()
     target = F.layer_norm(target.permute(0, 2, 3, 1), target.shape[1:2])
     pred = pred.permute(0, 2, 3, 1)
@@ -85,6 +105,8 @@ def main() -> None:
         raise ValueError(f"train.amp must be true, false or fp16, got {t['amp']!r}")
     if not 0.0 < p["mask_ratio"] < 1.0 or not 0.0 <= p["momentum"] <= 1.0:
         raise ValueError("pretrain.mask_ratio must be in (0, 1) and momentum in [0, 1]")
+    if not isinstance(p["mask_block"], int) or p["mask_block"] < 1:
+        raise ValueError(f"pretrain.mask_block must be an integer >= 1, got {p['mask_block']!r}")
     if cfg["model"].get("streams", "shared") != "shared":
         raise ValueError("pretrain: one shared backbone (model.streams: shared)")
     seed_everything(cfg["seed"])
@@ -122,7 +144,8 @@ def main() -> None:
             x = to_device(x, dev)
             views = x["views"] if isinstance(x, dict) else [x]
             with autocast(dev, t["amp"]):
-                loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"]) for v in views) / len(views)
+                loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"], p["mask_block"])
+                           for v in views) / len(views)
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(opt)

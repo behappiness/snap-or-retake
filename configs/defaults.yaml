@@ -113,6 +113,7 @@ pretrain:                    # T56 src/pretrain.py: masked feature prediction on
   warmup: 0.1
   momentum: 0.999            # the teacher's EMA of the student, per step (1.0: a frozen copy of the start)
   mask_ratio: 0.5            # share of the last feature map's cells greyed out in the student's input
+  mask_block: 1              # side of a masked square in those cells; 1: each cell on its own (p1-p3); >1: data2vec's contiguous blocks
   splits: [train, test]      # whose photographs (test pixels: allowed for self-supervision, CLAUDE.md)
 predict:
   tta: []                    # T60 for the saved validation predictions and test predictions: mirror, vflip, rot180, shift, scale  (scale MEASURED WORSE); cross (T83, alone, data.views only): every view's four flips against every other's

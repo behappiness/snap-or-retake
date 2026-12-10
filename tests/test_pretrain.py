@@ -12,7 +12,7 @@ from torch import nn
 
 from src.config import autocast
 from src.model import TimmRegressor, load_backbone
-from src.pretrain import ema_update, mask_cells, masked_loss
+from src.pretrain import block_mask, ema_update, mask_cells, masked_loss
 
 
 def tiny(name="convnext_atto", **kw):
@@ -30,6 +30,29 @@ def test_masking_greys_whole_cells_and_nothing_else():
                 cell = (b, 0, slice(32 * i, 32 * i + 32), slice(32 * j, 32 * j + 32))
                 want = torch.full_like(x[cell], 0.5) if m[b, i, j] else x[cell]
                 assert torch.equal(xm[cell], want)
+
+
+def test_block_masks_cover_the_ratio_with_whole_squares():
+    torch.manual_seed(0)
+    m = block_mask(6, (24, 34), 0.6, 4, "cpu")
+    frac = m.float().mean(dim=(1, 2))
+    assert m.shape == (6, 24, 34) and (frac >= 0.6).all() and (frac < 0.6 + 16 / (24 * 34) + 1e-9).all()
+    for b in range(6):                            # every masked cell lies in a fully masked 4 x 4 square
+        cov = torch.zeros(24, 34, dtype=torch.bool)
+        for i in range(21):
+            for j in range(31):
+                if m[b, i:i + 4, j:j + 4].all():
+                    cov[i:i + 4, j:j + 4] = True
+        assert torch.equal(cov, m[b])
+
+
+def test_block_one_is_the_old_cell_masking():
+    x, fill = torch.rand(3, 1, 64, 96), torch.tensor(0.5).view(1, 1, 1, 1)
+    torch.manual_seed(1)
+    a = mask_cells(x, (2, 3), 0.5, fill)
+    torch.manual_seed(1)
+    b = mask_cells(x, (2, 3), 0.5, fill, block=1)
+    assert torch.equal(a[0], b[0]) and torch.equal(a[1], b[1])
 
 
 @pytest.mark.parametrize("name, kw", [("convnext_atto", {}),
