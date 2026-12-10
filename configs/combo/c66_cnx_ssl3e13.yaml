@@ -1,0 +1,4 @@
+# c66 = c63 from p3_cnx's epoch 13 instead of 16 (the lowest pretraining loss, before the late rise; TRICKS T56): c63 seed
+# 42 was worse than c32 (+0.0032 [+0.0008, +0.0054]), and the note was to try epoch 13 before pretraining again. Against c32.
+base: c32_cnx_all2.yaml
+model: {init_backbone: models/pretrain/p3_cnx/backbone_e13.pt}
