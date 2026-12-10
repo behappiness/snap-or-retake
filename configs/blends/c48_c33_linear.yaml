@@ -1,0 +1,6 @@
+# c48 (c32 + label-bin balancing, ratio 0.25; seed 42 only) and c33, 50/50, nested linear calibration: a test of the
+# balancing on the test labels' wider spread (8 Dec, user). Against c32_c33_linear (0.10671), which had c32's 3 seeds.
+groups: {c32: [models/combo/c48_cnx_bal025], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear

@@ -1,0 +1,7 @@
+# 9 Dec, the pseudo-label test on the test set itself (c37 trains on the test photographs; the folds cannot show what
+# that adds there): c37_cnx_pseudo (seed 42 fold models) + c33 fold models, 50/50, linear_test calibration. Paired:
+# c32s42_c33_lintest (reference) vs c37s42_c33_lintest (pseudo-labels on the ConvNeXt half); one seed each.
+groups: {c32: [models/combo/c37_cnx_pseudo], c33: [models/combo/c33_vitb_all2]}
+method: fixed
+weights: {c32: 0.5, c33: 0.5}
+calibrate: linear_test
