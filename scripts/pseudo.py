@@ -10,7 +10,8 @@ never saw fold k's photographs, so a student validated on fold k learns
 nothing about fold k from its teacher. all.csv is the mean of every
 checkpoint, for the student trained on all photographs. With --blend the
 teacher is a blend (src/blend.py) of the cached per-fold test predictions
-(scripts/test_preds.py), with the blend's weights. Using the test
+(scripts/test_preds.py), with the blend's weights; a blend with all-data
+groups (test_from) writes only all.csv (10 Dec: the final students' teacher). Using the test
 pixels at training time is allowed (practices/README.md, section 2); each
 prediction is still made from one test photograph.
 """
@@ -39,7 +40,9 @@ def main() -> None:
     if a.blend:
         from src.blend import Blend
         b = Blend.from_yaml(a.blend)
-        for col, name in [(f"fold{k}", f"fold{k}") for k in range(4)] + [("mean", "all")]:
+        # all-data teachers (blend.test_from) saw every fold: only all.csv, for the student trained on every photograph
+        parts = [] if b.test_from else [(f"fold{k}", f"fold{k}") for k in range(4)]
+        for col, name in parts + [("mean", "all")]:
             b.fit_all(exclude_fold=int(col[4:]) if col.startswith("fold") else None)   # fitted weights and
             p = b.test(col)                                       # calibration never see the student's fold
             p.reset_index().to_csv(a.out / f"{name}.csv", index=False)
