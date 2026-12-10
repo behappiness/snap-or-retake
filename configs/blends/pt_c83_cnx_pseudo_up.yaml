@@ -1,0 +1,7 @@
+# 10 Dec (user): does the c83 recipe (pseudo-labels from the c70 + c72 pair, shift_gap-corrected, low pseudo-labels
+# upsampled) carry over to the test pages? c83 alone (seed 42 fold models), shift_band; paired with pt_c70_s42.yaml
+# (public 0.10820): the same seed and setup, one change (the pseudo-labels with upsampling).
+groups: {c83: [models/combo/c83_cnx_pseudo_up]}
+method: fixed
+weights: {c83: 1.0}
+calibrate: shift_band

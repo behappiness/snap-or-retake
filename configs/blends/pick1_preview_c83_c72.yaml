@@ -1,0 +1,6 @@
+# 10 Dec 23:50: a public preview of pick 1's structure from fold models: c83 (ConvNeXt, pseudo-labels from the pair +
+# upsampling) + c72 (ViT, pv1, no pseudo-labels: c79 and c90 gave the ViT nothing), seed 42 both, 50/50, shift_gap.
+groups: {cnx: [models/combo/c83_cnx_pseudo_up], vit: [models/combo/c72_s42]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap

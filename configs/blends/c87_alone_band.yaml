@@ -1,0 +1,7 @@
+# 10 Dec 23:56: the final ViT alone, all-data (c87: pv1, v8b, 3 seeds), shift_band fitted on its fold version (c72);
+# does all-data training help the ViT on its own (c33 fold models alone, old data: 0.10963)?
+groups: {vit: [models/combo/c72_vitb_pv1]}
+method: fixed
+weights: {vit: 1.0}
+calibrate: shift_band
+test_from: {vit: data/work/allpreds/c87_all.csv}
