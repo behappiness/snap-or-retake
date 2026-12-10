@@ -1,0 +1,7 @@
+# 10 Dec (user): the public test of ConvNeXt pretraining on the test domain (T56): c74_cnx_pn1 alone (seed 42 fold models),
+# shift_band (the best weighted nested OOF of five calibrations for both members of the pair). Paired with
+# configs/blends/pt_c70_s42.yaml: the configs differ only in model.init_backbone.
+groups: {c74_cnx_pn1: [models/combo/c74_cnx_pn1]}
+method: fixed
+weights: {c74_cnx_pn1: 1.0}
+calibrate: shift_band
