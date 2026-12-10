@@ -1,0 +1,5 @@
+# c91 = c88 (final ConvNeXt, v8b) + pseudo-labels from the final all-data teacher pair (c88 + c87, shift_gap:
+# configs/blends/final_teachers_gap.yaml -> data/work/pseudo/final_pair_gap/all.csv) + the upsampling of c83 (bins below
+# the largest lifted by ratio 0.25). The c83 recipe (-0.0016 vs c78, -0.0057 vs c70; pair -0.0013) on every photograph.
+base: c88_cnx_final.yaml
+train: {pseudo: {dir: data/work/pseudo/final_pair_gap, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}

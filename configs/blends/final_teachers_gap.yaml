@@ -1,0 +1,8 @@
+# 10 Dec: the final all-data teacher pair, c88 (ConvNeXt, v8b) + c87 (ViT, pv1, v8b), 50/50, shift_gap fitted on their fold
+# versions' OOF (c70 and c72, 3 seeds each; v8, 61 train views differ from v8b). Upload A (pick 2) and the ConvNeXt
+# student's teacher (scripts/pseudo.py writes all.csv only for all-data groups).
+groups: {cnx: [models/combo/c70_cnx_data8], vit: [models/combo/c72_vitb_pv1]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap
+test_from: {cnx: data/work/allpreds/c88_all.csv, vit: data/work/allpreds/c87_all.csv}
