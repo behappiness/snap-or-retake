@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULTS = ROOT / "configs" / "defaults.yaml"
 # sections whose inner keys the code that reads them validates (or that are free-form)
 FREE = {"model.timm_kwargs", "train.bgaug", "train.aux", "train.rank", "train.damage", "train.colour_jitter",
-        "train.pseudo", "data.views", "data.tiles", "data.side_features", "data.mask_background",
+        "train.pseudo", "train.extra", "data.views", "data.tiles", "data.side_features", "data.mask_background",
         "train.mixup", "train.sampling", "train.swa", "train.sam", "train.distill", "train.page_pairs", "predict.adapt"}
 
 

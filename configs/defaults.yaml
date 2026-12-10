@@ -104,6 +104,7 @@ train:
   aux: null
   rank: null
   pseudo: null               # {dir: data/work/pseudo/<x>, frac: 1.0}
+  extra: null                # 10 Dec {csv: data/work/external/<x>.csv (image_id, usability), split: ext}: outside labelled photographs in every training fold, never validated
   save_checkpoint: true      # false: only the *_val.csv (comparison runs on a full disk; no test predictions then)
 
 pretrain:                    # T56 src/pretrain.py: masked feature prediction on train + test pixels, no labels

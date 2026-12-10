@@ -280,7 +280,7 @@ def main() -> None:
     a = ap.parse_args()
     raw = Path("data/raw")
     for split in a.splits:
-        ids = pd.read_csv(raw / ("train.csv" if split == "train" else "sample_submission.csv"))["image_id"]
+        ids = pd.read_csv(raw / {"train": "train.csv", "test": "sample_submission.csv"}.get(split, f"{split}.csv"))["image_id"]
         if a.sheet:
             ids = ids.sample(a.sheet, random_state=0)
         dst = a.out / f"{split}_{a.height}"

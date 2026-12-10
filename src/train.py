@@ -163,6 +163,19 @@ def main() -> None:
     def loader(rows, augment):
         paths = [cache_path(cfg, "train", i) for i in rows["image_id"]]
         targets = targets_of(rows) if aux_cols and augment else rows[TARGET].to_numpy(np.float32)
+        ex = tricks.check(dict(t.get("extra") or {}), {"csv", "split"}, "train.extra")
+        if ex and set(ex) != {"csv", "split"}:
+            raise ValueError("train.extra needs both csv and split")
+        if augment and ex:
+            # 10 Dec (user; external data allowed by the course lead): labelled photographs from outside the
+            # competition (SmartDoc-QA, CC BY 4.0), in every training fold and never validated on.
+            et = pd.read_csv(ex["csv"])
+            paths += [cache_path(cfg, ex["split"], i) for i in et["image_id"]]
+            ey = et[TARGET].to_numpy(np.float32)
+            if np.ndim(targets) == 2:                     # auxiliary columns are unknown for outside photographs
+                ey = np.column_stack([ey, np.full((len(ey), targets.shape[1] - 1), np.nan, np.float32)])
+            targets = np.concatenate([targets, ey])
+            print(f"extra: {len(et)} {ex['split']} photographs from {ex['csv']}")
         n_pseudo = 0
         pl = t.get("pseudo") or {}
         if augment and pl.get("dir"):
