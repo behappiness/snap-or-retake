@@ -561,7 +561,7 @@ def main() -> None:
         a.splits, a.ids, a.vis = ["train"], sorted(set(truth) & set(a.ids)) if a.ids else sorted(truth), False
     raw = Path("data/raw")
     for split in a.splits:
-        ids = pd.read_csv(raw / ("train.csv" if split == "train" else "sample_submission.csv"))["image_id"]
+        ids = pd.read_csv(raw / {"train": "train.csv", "test": "sample_submission.csv"}.get(split, f"{split}.csv"))["image_id"]
         if a.ids:
             chosen = [i for i in a.ids if i in set(ids)]
             ids = pd.Series(chosen + (list(ids.sample(max(0, a.sheet - len(chosen)), random_state=1))
