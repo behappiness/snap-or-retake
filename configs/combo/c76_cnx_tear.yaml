@@ -1,0 +1,4 @@
+# c76 = c70 + the tear measure as a side feature into the head (10 Dec, user; T14, T82b): tear = 1 - area(SAM v8's raw
+# page outline) / area(its convex hull), same source for train and test (logs/_tear_v8.py). One change; against c70, seed 42.
+base: c70_cnx_data8.yaml
+data: {side_features: {files: [data/work/features/tear_v8.csv], columns: [tear], slog: false}}
