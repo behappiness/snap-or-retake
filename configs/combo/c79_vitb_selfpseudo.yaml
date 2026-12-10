@@ -1,0 +1,5 @@
+# c79 = c72 with self-training pseudo-labels, shift_band-corrected (10 Dec, user; the c59 recipe on the final data and
+# the pv1 backbone). Per fold k the fold-k checkpoint and a correction fitted without fold k
+# (scripts/pseudo.py --blend configs/blends/t_c72_band.yaml). One change; against c72, seed 42.
+base: c72_vitb_pv1.yaml
+train: {pseudo: {dir: data/work/pseudo/c72self_band}}

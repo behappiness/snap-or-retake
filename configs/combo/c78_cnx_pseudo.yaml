@@ -1,0 +1,5 @@
+# c78 = c70 with pseudo-labels from the c70 + c72 blend, shift_gap-corrected (10 Dec, user; the c37 recipe on the final
+# data: c58, ConvNeXt on its own labels, was worse). Per fold k the fold-k checkpoints and a correction fitted without
+# fold k (scripts/pseudo.py --blend configs/blends/t_c70c72_gap.yaml). One change; against c70, seed 42.
+base: c70_cnx_data8.yaml
+train: {pseudo: {dir: data/work/pseudo/c70c72_gap}}

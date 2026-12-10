@@ -1,0 +1,6 @@
+# Teacher of the ViT self-training student c79 (10 Dec, user): c72 alone (seed 42), shift_band: the best weighted nested
+# OOF of five calibrations (0.0917 / weighted 0.0988; logs/_teacher_cal.py).
+groups: {c72: [models/combo/c72_vitb_pv1]}
+method: fixed
+weights: {c72: 1.0}
+calibrate: shift_band
