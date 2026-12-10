@@ -75,7 +75,7 @@ def find_page(grey: np.ndarray) -> tuple[np.ndarray, str, float]:
 
 
 def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False,
-                  refine: bool = False, refine_iou: bool = False) -> tuple[np.ndarray, str, float]:
+                  refine: bool = False, refine_iou: bool = False, frame_touches: int = 3) -> tuple[np.ndarray, str, float]:
     """T3: the corners of the SAM page mask; Otsu when the mask is missing, empty, or uncertain (200)
     unless `uncertain`: on the 1841 hand-marked photographs the ranker's choice beats Otsu at every
     confidence (p < 0.9: 65% right against 8%; Otsu often falls back to the whole frame)."""
@@ -85,13 +85,18 @@ def find_page_sam(grey: np.ndarray, mask_path: Path, uncertain: bool = False,
         q, method, share = find_page(grey)
         return q, f"otsu_{method}", share
     h, w = grey.shape
-    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w), refine, refine_iou)
+    q, method, share = corners_of((page * 255).astype(np.uint8), max(h, w) / max(m.shape), (h, w), refine, refine_iou,
+                                  frame_touches)
     return q, f"sam_{method}", share
 
 
 def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int],
-               refine: bool = False, refine_iou: bool = False) -> tuple[np.ndarray, str, float]:
+               refine: bool = False, refine_iou: bool = False, frame_touches: int = 3) -> tuple[np.ndarray, str, float]:
     """Four corners (full-resolution coordinates) of the largest bright region of a small binary mask.
+
+    `frame_touches` (10 Dec, --frame-touches): a page touching that many photo edges is taken as filling the photograph
+    (the whole frame); 5 turns the rule off. On the 55 training photographs v8 framed this way, SAM's own quad matched
+    the trusted page better on 48 and worse on none (mean IoU 0.819 -> 0.934; logs/_tune_v8.py).
 
     `refine` (9 Dec, --refine): a clean quadrilateral's corners are refitted to the page's sides (refit_sides)."""
     h, w = shape
@@ -104,7 +109,7 @@ def corners_of(mask: np.ndarray, scale: float, shape: tuple[int, int],
     area = cv2.contourArea(c) / (sh * sw)
     x, y, bw, bh = cv2.boundingRect(c)
     touches = (x <= 2) + (y <= 2) + (x + bw >= sw - 3) + (y + bh >= sh - 3)
-    if area < 0.15 or touches >= 3:
+    if area < 0.15 or touches >= frame_touches:
         # the page fills the photograph (or none was found): nothing to rectify
         return full, "frame", float(area)
     hull = cv2.convexHull(c)
@@ -268,6 +273,8 @@ def main() -> None:
                     help="--corners sam: refit a clean quadrilateral's corners to the page's sides (9 Dec)")
     ap.add_argument("--refine-iou", action="store_true",
                     help="--corners sam: then maximise the quadrilateral's IoU with the page mask (9 Dec)")
+    ap.add_argument("--frame-touches", type=int, default=3, choices=[3, 4, 5],
+                    help="a SAM page touching this many photo edges is the whole frame; 5: never (10 Dec, v8b)")
     ap.add_argument("--margin", type=float, default=0.0,
                     help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
@@ -287,7 +294,7 @@ def main() -> None:
                 quad, method, share = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32), "lowp_frame", 1.0
             elif a.corners == "sam":
                 quad, method, share = find_page_sam(grey, a.masks / f"{split}_512" / f"{i}.png", a.use_uncertain,
-                                                    a.refine, a.refine_iou)
+                                                    a.refine, a.refine_iou, a.frame_touches)
             else:
                 quad, method, share = find_page(grey)
             page = warp(grey, quad, a.height, a.margin) if a.mode == "warp" else crop(grey, quad, a.height)
