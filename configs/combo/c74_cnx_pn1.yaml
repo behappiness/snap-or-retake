@@ -1,0 +1,3 @@
+# c74 = c70 starting from the pn1_cnx backbone, pn1 (FCMAE-style, lr 1e-5): one change against c70 (10 Dec).
+base: c70_cnx_data8.yaml
+model: {init_backbone: models/pretrain/pn1_cnx/backbone.pt}

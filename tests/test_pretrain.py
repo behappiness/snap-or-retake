@@ -12,7 +12,7 @@ from torch import nn
 
 from src.config import autocast
 from src.model import TimmRegressor, load_backbone
-from src.pretrain import block_mask, ema_update, mask_cells, masked_loss
+from src.pretrain import block_mask, ema_update, mask_cells, masked_dense, masked_loss
 
 
 def tiny(name="convnext_atto", **kw):
@@ -53,6 +53,32 @@ def test_block_one_is_the_old_cell_masking():
     torch.manual_seed(1)
     b = mask_cells(x, (2, 3), 0.5, fill, block=1)
     assert torch.equal(a[0], b[0]) and torch.equal(a[1], b[1])
+
+
+def test_masked_dense_empties_masked_cells_and_cleans_up():
+    torch.manual_seed(0)
+    bb = tiny().backbones[0].eval()
+    x = torch.rand(2, 1, 128, 96)
+    with torch.no_grad():
+        plain = bb.forward_features(x)
+        with masked_dense(bb, torch.ones(2, 4, 3, dtype=torch.bool)):      # all visible: nothing changes
+            same = bb.forward_features(x)
+        assert torch.allclose(plain, same)
+        vis = torch.ones(2, 4, 3, dtype=torch.bool)
+        vis[:, :2] = False                                                  # the top half masked
+        seen = {}
+        h = bb.stem.register_forward_hook(lambda m, i, o: seen.setdefault("stem", o))   # sees the stem before the mask
+        with masked_dense(bb, vis):
+            out = bb.stages[0].blocks[0](bb.stem(x))
+        h.remove()
+        assert seen["stem"][:, :, :16].abs().sum() > 0 and out[:, :, :16].abs().sum() == 0   # 128 / 4 = 32 rows, half masked
+        assert torch.allclose(bb.forward_features(x), plain)               # hooks removed afterwards
+
+
+def test_masked_dense_refuses_a_vit():
+    vit = tiny("vit_tiny_patch16_224", timm_kwargs={"dynamic_img_size": True}).backbones[0]
+    with pytest.raises(ValueError), masked_dense(vit, torch.ones(1, 2, 2, dtype=torch.bool)):
+        pass
 
 
 @pytest.mark.parametrize("name, kw", [("convnext_atto", {}),

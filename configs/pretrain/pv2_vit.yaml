@@ -1,0 +1,4 @@
+# pv2 = pv1 gentler and longer (10 Dec, user: a smaller lr): lr 5e-6, 60% of the patches (data2vec's ratio), 10 epochs,
+# every epoch kept, so the fine-tune can start from where the loss flattens. Fine-tuned as c73.
+base: ../combo/c71_vitb_data8.yaml
+pretrain: {epochs: 10, lr: 5.0e-6, mask_ratio: 0.6, mask_block: 1, keep_epochs: true}

@@ -1,0 +1,3 @@
+# c72 = c71 starting from the pv1_vit backbone, pv1 (p2's recipe on the final data): one change against c71 (10 Dec).
+base: c71_vitb_data8.yaml
+model: {init_backbone: models/pretrain/pv1_vit/backbone.pt}

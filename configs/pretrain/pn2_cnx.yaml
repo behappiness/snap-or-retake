@@ -1,0 +1,3 @@
+# pn2 = pn1 at lr 5e-6 (one change). Fine-tuned as c75.
+base: pn1_cnx.yaml
+pretrain: {lr: 5.0e-6}

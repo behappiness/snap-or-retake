@@ -19,6 +19,7 @@ import argparse
 import copy
 import math
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -63,14 +64,41 @@ def mask_cells(x: torch.Tensor, cells: tuple[int, int], ratio: float, fill: torc
     return torch.where(up, fill.to(x.dtype), x), m
 
 
+@contextmanager
+def masked_dense(bb: nn.Module, visible: torch.Tensor):
+    """Masked dense convolution (ConvNeXt V2's FCMAE, simulated as in its supplement; 10 Dec): while active, the stem's and
+    every ConvNeXt block's output is multiplied by the visible cells (B, h, w) at its own resolution, so a masked region
+    stays empty instead of leaking into its neighbours through the 7x7 depthwise kernels (grey squares do). The last block
+    is left unmasked: FCMAE's decoder block fills the masked cells from their neighbours, and the predictor here is one
+    cell wide, so that block plays the decoder's part."""
+    if not hasattr(bb, "stages") or not hasattr(bb, "stem"):
+        raise ValueError("pretrain.sparse: a ConvNeXt backbone (stem + stages) only")
+
+    def hook(_module, _inputs, out):
+        v = F.interpolate(visible[:, None].float(), size=out.shape[-2:], mode="nearest").to(out.dtype)
+        return out * v
+
+    blocks = [b for st in bb.stages for b in st.blocks]
+    handles = [m.register_forward_hook(hook) for m in [bb.stem, *blocks[:-1]]]
+    try:
+        yield
+    finally:
+        for h in handles:
+            h.remove()
+
+
 def masked_loss(student: nn.Module, teacher: nn.Module, predictor: nn.Module, x: torch.Tensor,
-                ratio: float, block: int = 1) -> torch.Tensor:
+                ratio: float, block: int = 1, sparse: bool = False) -> torch.Tensor:
     """MSE between the predicted and the teacher's (layer-normalised) features at the masked cells of one view."""
     bb = student.backbones[0]
     with torch.no_grad():
         target = spatial(teacher.features(x)[0], x, teacher.backbones[0]).float()
     xm, m = mask_cells(x, target.shape[-2:], ratio, student.in_mean, block)
-    pred = predictor(spatial(student.features(xm)[0], xm, bb)).float()
+    if sparse:
+        with masked_dense(bb, ~m):
+            pred = predictor(spatial(student.features(xm)[0], xm, bb)).float()
+    else:
+        pred = predictor(spatial(student.features(xm)[0], xm, bb)).float()
     target = F.layer_norm(target.permute(0, 2, 3, 1), target.shape[1:2])
     pred = pred.permute(0, 2, 3, 1)
     if not m.any():
@@ -107,6 +135,8 @@ def main() -> None:
         raise ValueError("pretrain.mask_ratio must be in (0, 1) and momentum in [0, 1]")
     if not isinstance(p["mask_block"], int) or p["mask_block"] < 1:
         raise ValueError(f"pretrain.mask_block must be an integer >= 1, got {p['mask_block']!r}")
+    if not isinstance(p["sparse"], bool) or not isinstance(p["keep_epochs"], bool):
+        raise TypeError("pretrain.sparse and pretrain.keep_epochs must be true or false")
     if cfg["model"].get("streams", "shared") != "shared":
         raise ValueError("pretrain: one shared backbone (model.streams: shared)")
     seed_everything(cfg["seed"])
@@ -144,7 +174,7 @@ def main() -> None:
             x = to_device(x, dev)
             views = x["views"] if isinstance(x, dict) else [x]
             with autocast(dev, t["amp"]):
-                loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"], p["mask_block"])
+                loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"], p["mask_block"], p["sparse"])
                            for v in views) / len(views)
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
@@ -166,6 +196,8 @@ def main() -> None:
         pd.DataFrame(log).to_csv(a.out / "log.csv", index=False)
         # the teacher's weights: the slow average is the smoother of the two (as in data2vec and DINO)
         torch.save(teacher.backbones[0].state_dict(), a.out / "backbone.pt")
+        if p["keep_epochs"]:      # every epoch, to fine-tune from any of them (early stopping by the loss curve)
+            torch.save(teacher.backbones[0].state_dict(), a.out / f"backbone_e{epoch:02d}.pt")
         if step >= total:
             break
 
