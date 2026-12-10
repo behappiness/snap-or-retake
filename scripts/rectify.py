@@ -275,9 +275,6 @@ def main() -> None:
                     help="--corners sam: then maximise the quadrilateral's IoU with the page mask (9 Dec)")
     ap.add_argument("--frame-touches", type=int, default=3, choices=[3, 4, 5],
                     help="a SAM page touching this many photo edges is the whole frame; 5: never (10 Dec, v8b)")
-    ap.add_argument("--portrait", action="store_true",
-                    help="v8c (10 Dec): a landscape page quad (top edge longer than the side) is relabelled so its long side "
-                         "maps to A4's height instead of being squeezed ~2x into its width (9%% of train, 16%% of test quads)")
     ap.add_argument("--margin", type=float, default=0.0,
                     help="warp: share of each side left around the page, so its edges show (0: the corners are the border)")
     a = ap.parse_args()
@@ -300,9 +297,6 @@ def main() -> None:
                                                     a.refine, a.refine_iou, a.frame_touches)
             else:
                 quad, method, share = find_page(grey)
-            if a.portrait and np.linalg.norm(quad[1] - quad[0]) > np.linalg.norm(quad[3] - quad[0]):
-                quad = quad[[3, 0, 1, 2]]               # a landscape quad: its long side to A4's height, not squeezed
-                method += "_portrait"
             page = warp(grey, quad, a.height, a.margin) if a.mode == "warp" else crop(grey, quad, a.height)
             row = {"image_id": i, "method": method, "share": share,
                    **{f"c{k}": float(v) for k, v in enumerate(quad.ravel())}}
