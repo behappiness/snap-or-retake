@@ -1,0 +1,5 @@
+# c87 = c72 on the v8b rect views (10 Dec, user: v8b everywhere): the final ViT (DINOv3 ViT-B/16, pv1 pretraining, legacy
+# pooling; tear and patch-only pooling dropped), trained on every photograph as the all-data teacher.
+base: c72_vitb_pv1.yaml
+data:
+  views: [{}, {work: data/work/rect_v8b, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1088, 768]}]

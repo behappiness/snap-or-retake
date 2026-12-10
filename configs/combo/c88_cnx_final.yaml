@@ -1,0 +1,5 @@
+# c88 = c70 on the v8b rect views (10 Dec, user: v8b everywhere): the final ConvNeXt (DINOv3 ConvNeXt-T, no pretraining,
+# no tear), trained on every photograph as the all-data teacher.
+base: c70_cnx_data8.yaml
+data:
+  views: [{}, {work: data/work/rect_v8b, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]
