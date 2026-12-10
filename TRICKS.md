@@ -580,6 +580,7 @@ Only weights whose licence allows commercial use:
 | ConvNeXt (`*.fb_in22k*`) | Apache-2.0 | yes (proxy) |
 | DINOv3 (timm `*.dinov3_lvd1689m`, `vit_*_dinov3*`) | DINOv3 License (Meta): commercial use allowed, with use restrictions | yes |
 | C-RADIOv2 / v3 (`nvidia/C-RADIO*`) | NVIDIA Open Model License: commercial use allowed | yes |
+| ConvNeXt V2 (`convnextv2_*`, FCMAE and fine-tuned) | CC-BY-NC 4.0 for the weights (code MIT; GitHub README and HF card, checked 10 Dec) | **no** |
 | RADIO, E-RADIO (no C-) | NSCL, non-commercial | **no** |
 | DiT (`microsoft/dit-*`) | none stated on the model card | **no**, unless verified |
 
