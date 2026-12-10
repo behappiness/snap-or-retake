@@ -1,0 +1,6 @@
+# c85 = c70 with the rect view from v8b (10 Dec, user: tune v8's automatic rules, no hand marks): SAM v8's pick is used at
+# every confidence (no whole-photo fallback below p 0.5) and a page touching three photo edges is fitted as a quad
+# (rectify --frame-touches 5). 61 train and 56 test views change. One change; against c70.
+base: c70_cnx_data8.yaml
+data:
+  views: [{}, {work: data/work/rect_v8b, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]
