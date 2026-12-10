@@ -202,10 +202,11 @@ def main() -> None:
         bins = (t.get("sampling") or {}).get("bins")
         pbins = pl.get("bins") if augment and n_pseudo else None
         if pbins:                                   # 9 Dec: the pseudo-labelled photographs balanced by their labels
-            if t.get("sampling") or pairs or np.ndim(targets) == 2:
-                raise ValueError("train.pseudo.bins: not with train.sampling, page pairs or auxiliary targets")
+            if t.get("sampling") or pairs:
+                raise ValueError("train.pseudo.bins: not with train.sampling or page pairs")
             b = tricks.check(dict(pbins), {"width", "ratio", "target", "min_bin"}, "train.pseudo.bins")
-            sampler = tricks.PseudoBalanced(len(paths) - n_pseudo, targets[-n_pseudo:], float(b.get("width", 0.05)),
+            py_bins = targets[-n_pseudo:, 0] if np.ndim(targets) == 2 else targets[-n_pseudo:]   # with train.aux: the label column
+            sampler = tricks.PseudoBalanced(len(paths) - n_pseudo, py_bins, float(b.get("width", 0.05)),
                                             float(b["ratio"]), b.get("target", "max"), int(b.get("min_bin", 10)), g)
         elif augment and bins:                      # 8 Dec: label bins balanced toward a target (tricks.BinBalanced)
             if set(t["sampling"]) != {"bins"} or n_pseudo or pairs:
@@ -228,7 +229,8 @@ def main() -> None:
                           **common)
 
     # Optional auxiliary targets (training only, never model input): the font
-    # size of the page, the human rating and defect tags of Practical 2. Each
+    # size of the page, the human rating and defect tags of Practical 2, and (ocr) the
+    # word confidences and counts Tesseract got on the training photograph. Each
     # is standardised on the training rows; a missing value (photographs
     # nobody rated) is NaN and masked out of its loss.
     aux_cfg = t.get("aux") or {}
@@ -236,10 +238,13 @@ def main() -> None:
     aux_cols, aux_w = [], []
     if aux_cfg:
         cons = pd.read_csv(Path(cfg["data"]["raw"]) / "train_consensus.csv").set_index("image_id")
+        if "ocr" in aux_cfg:   # 10 Dec: what Tesseract made of each training photograph (logs/_ocr_train_features.py)
+            cons = cons.join(pd.read_csv("data/work/features/ocr_train.csv").set_index("image_id").drop(columns="rot"), how="outer")
         df_aux = df.join(cons, on="image_id")
         for key, w in aux_cfg.items():
             cols = {"size_pt": ["size_pt"], "rating": ["mean_cal"],
-                    "defects": [c for c in cons.columns if c.startswith("defect_")]}[key]
+                    "defects": [c for c in cons.columns if c.startswith("defect_")],
+                    "ocr": [c for c in cons.columns if c.startswith("ocr_")]}[key]
             aux_cols += cols
             aux_w += [w / len(cols)] * len(cols)
         A = df_aux[aux_cols].to_numpy(np.float32)

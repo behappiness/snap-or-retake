@@ -1,0 +1,6 @@
+# c93_vitb_ocraux = c72_vitb_pv1 + auxiliary targets from training-time OCR (10 Dec, user; train.aux ocr: Tesseract 5 on each training
+# photograph's page at 200 dpi in its language - mean / 25th-percentile word confidence, share below 60, log words /
+# characters / lines; logs/_ocr_train_features.py). Training only, never input; test photographs never OCRed. Weight 0.01
+# in all, as c27's keys. One change; against c72, seed 42.
+base: c72_vitb_pv1.yaml
+train: {aux: {ocr: 0.01}}
