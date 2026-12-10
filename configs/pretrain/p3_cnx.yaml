@@ -1,5 +1,5 @@
 # p3 = p1 on a 3090 (bfloat16, like c32), longer, faster and harder: 16 epochs instead of 10, lr 3e-5 instead of
-# 1e-5, and 4 x 4-cell blocks (128 px) masked at 60% instead of single cells at 50% (data2vec v1's block masking;
+# 1e-5, and 4 x 4-cell blocks (128 px) masked at 75% instead of single cells at 50% (data2vec-style blocks at MAE's ratio;
 # 10 Dec, user). p1 stalled by epoch 8 (loss 0.123) and fine-tuned to no effect (c41 −0.0001). Fine-tuned as c63.
 base: ../combo/c32_cnx_all2.yaml
-pretrain: {epochs: 16, lr: 3.0e-5, mask_ratio: 0.6, mask_block: 4}
+pretrain: {epochs: 16, lr: 3.0e-5, mask_ratio: 0.75, mask_block: 4}
