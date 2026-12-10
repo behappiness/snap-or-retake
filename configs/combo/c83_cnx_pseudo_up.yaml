@@ -1,0 +1,5 @@
+# c83 = c78 with the pseudo-labelled test photographs balanced by their pseudo-labels (10 Dec, user: upsampling goes into
+# the final models only if the folds agree on the current recipe; c60 vs c37, seeds 42 + 1: -0.0014 [-0.0021, -0.0007]).
+# The c60 rule: test photographs' bins below the largest lifted by ratio 0.25. One change; against c78.
+base: c78_cnx_pseudo.yaml
+train: {pseudo: {dir: data/work/pseudo/c70c72_gap, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}
