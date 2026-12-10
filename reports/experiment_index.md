@@ -109,6 +109,7 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c46_r50_arniqa | c32 | ResNet-50 from ARNIQA's quality-aware encoder (user: allowed), lr 1e-4 (seed 42) | ResNet-50 IQA | 0.1228 | +0.0302 [+0.0249, +0.0356] | +0.0257 | | rejected (> +0.02) |
 | c47_r50_contrique | c32 | ResNet-50 from CONTRIQUE's encoder, lr 1e-4 | ResNet-50 IQA | 0.1307 (fold 0) | +0.0371 (fold 0) | | | rejected after fold 0 |
 | c43_cnx_small_dinov3 | c32 | DINOv3 ConvNeXt-S | CNX-S DINOv3 | 0.0989 | +0.0063 [+0.0033, +0.0091] | +0.0081 | +0.0071 | worse; RTX 3060 (counts as a seed change), seed 42 |
+| c56_vitb_ssl | c33 | from the p2 backbone (T56 masked feature prediction, cells 50%, 6 epochs on Kaggle T4s), seeds 42 1 2 | ViT-B DINOv3 | 0.0907 | −0.0015 [−0.0035, +0.0003] | −0.0029 [−0.0062, −0.0000] | −0.0012 | better on every seed (0.0914 / 0.0895 / 0.0912 vs 0.0931 / 0.0910 / 0.0926), mostly fold 3; with c32 0.0875 vs 0.0877, weighted 0.0970 vs 0.0980 (−0.0010 [−0.0026, +0.0004]); error corr with c32 0.831 vs 0.817 |
 | c44_cnx_small_in22k | c32 | ImageNet-22k ConvNeXt-S, lr 1e-4, drop path 0.2 (seed 42) | CNX-S IN22k | 0.1004 | +0.0078 [+0.0052, +0.0105] | +0.0095 | | dropped: blend weight 0 next to c32 + c33 (nnls) |
 | c45_cnx_base_dinov3 | c32 | DINOv3 ConvNeXt-B | CNX-B DINOv3 | | | | | Kaggle T4, seed 42 |
 
