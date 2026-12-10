@@ -1,0 +1,5 @@
+# c81 = c32 (old page data: mask_final, rect_v5_p05) + the tear measure as a side feature (10 Dec, user): fills the
+# data x tear grid for ConvNeXt (c32 v5, c70 v8, c76 v8 + tear). The tear values come from SAM v8's raw outlines either
+# way (logs/_tear_v8.py). One change; against c32, seeds 42 1 2.
+base: c32_cnx_all2.yaml
+data: {side_features: {files: [data/work/features/tear_v8.csv], columns: [tear], slog: false}}
