@@ -1,0 +1,7 @@
+# c86 = c70 + SmartDoc-QA as supplementary labelled data (10 Dec, user; external data and training-time OCR allowed by the
+# course lead): 620 photographs of documents 1-20 (A4 pages and letters; receipts left out), 31 per document as ours have
+# per page, labelled 1 - CER by Tesseract 5.3.4 on the page rectified to A4 at 200 dpi, illumination flattened, the best of
+# eight readings (page and whole photograph at four rotations; logs/_smartdoc_relabel.py); views from SAM v8 like ours
+# (logs/_smartdoc_prep.py, _smartdoc_rotate.py). In every training fold, never validated on. One change; against c70.
+base: c70_cnx_data8.yaml
+train: {extra: {csv: data/work/external/smartdoc_qa_relabel/labels.csv, split: ext}}
