@@ -1,0 +1,4 @@
+# c77 = c72 + the tear measure as a side feature into the head (10 Dec, user; T14, T82b), as c76 for ConvNeXt.
+# One change; against c72, seed 42.
+base: c72_vitb_pv1.yaml
+data: {side_features: {files: [data/work/features/tear_v8.csv], columns: [tear], slog: false}}
