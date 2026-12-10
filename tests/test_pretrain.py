@@ -97,6 +97,23 @@ def test_the_loss_trains_the_student_and_not_the_teacher(name, kw):
     assert all(p.grad is None for p in teacher.parameters())
 
 
+def test_sparse_loss_backpropagates_under_gradient_checkpointing():
+    # 10 Dec: checkpointing reruns the forward during backward; the mask must still be on then (CheckpointError otherwise)
+    torch.manual_seed(0)
+    student = tiny()
+    student.backbones[0].set_grad_checkpointing(True)
+    student.train()
+    teacher = copy.deepcopy(student).eval().requires_grad_(False)
+    c = student.backbones[0].num_features
+    predictor = nn.Conv2d(c, c, 1)
+    x = torch.rand(2, 1, 96, 128, requires_grad=False)
+    got = []
+    loss = masked_loss(student, teacher, predictor, x, 0.6, 1, True, backward=lambda lv: (got.append(1), lv.backward()))
+    assert got and torch.isfinite(loss) and not loss.requires_grad
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in student.backbones[0].parameters())
+    assert all(p.grad is None for p in teacher.parameters())
+
+
 def test_the_teacher_follows_the_student_by_the_momentum():
     s, t = nn.Linear(3, 3), nn.Linear(3, 3)
     before = t.weight.detach().clone()

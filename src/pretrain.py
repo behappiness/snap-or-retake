@@ -19,7 +19,8 @@ import argparse
 import copy
 import math
 import time
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -88,22 +89,28 @@ def masked_dense(bb: nn.Module, visible: torch.Tensor):
 
 
 def masked_loss(student: nn.Module, teacher: nn.Module, predictor: nn.Module, x: torch.Tensor,
-                ratio: float, block: int = 1, sparse: bool = False) -> torch.Tensor:
-    """MSE between the predicted and the teacher's (layer-normalised) features at the masked cells of one view."""
+                ratio: float, block: int = 1, sparse: bool = False,
+                backward: Callable[[torch.Tensor], None] | None = None, amp=nullcontext) -> torch.Tensor:
+    """MSE between the predicted and the teacher's (layer-normalised) features at the masked cells of one view.
+
+    sparse (masked_dense): `backward` is called on the loss while the mask is still applied, and the loss comes back
+    detached: gradient checkpointing (model.grad_checkpointing) runs the student's forward again during backward, and
+    that run must see the same mask. `amp` is the autocast context of the forward (the backward runs outside it)."""
     bb = student.backbones[0]
-    with torch.no_grad():
-        target = spatial(teacher.features(x)[0], x, teacher.backbones[0]).float()
-    xm, m = mask_cells(x, target.shape[-2:], ratio, student.in_mean, block)
-    if sparse:
-        with masked_dense(bb, ~m):
+    with amp():
+        with torch.no_grad():
+            target = spatial(teacher.features(x)[0], x, teacher.backbones[0]).float()
+        xm, m = mask_cells(x, target.shape[-2:], ratio, student.in_mean, block)
+    with masked_dense(bb, ~m) if sparse else nullcontext():
+        with amp():
             pred = predictor(spatial(student.features(xm)[0], xm, bb)).float()
-    else:
-        pred = predictor(spatial(student.features(xm)[0], xm, bb)).float()
-    target = F.layer_norm(target.permute(0, 2, 3, 1), target.shape[1:2])
-    pred = pred.permute(0, 2, 3, 1)
-    if not m.any():
-        return pred.sum() * 0.0
-    return F.mse_loss(pred[m], target[m])
+            target = F.layer_norm(target.permute(0, 2, 3, 1), target.shape[1:2])
+            pred = pred.permute(0, 2, 3, 1)
+            loss = F.mse_loss(pred[m], target[m]) if m.any() else pred.sum() * 0.0
+        if backward is not None:
+            backward(loss)
+            loss = loss.detach()
+    return loss
 
 
 @torch.no_grad()
@@ -173,11 +180,18 @@ def main() -> None:
         for x, _ in dl:
             x = to_device(x, dev)
             views = x["views"] if isinstance(x, dict) else [x]
-            with autocast(dev, t["amp"]):
-                loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"], p["mask_block"], p["sparse"])
-                           for v in views) / len(views)
             opt.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward()
+            if p["sparse"]:     # each view backpropagated with its own mask still on (masked_loss): the mean's gradient
+                share = 1.0 / len(views)
+                loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"], p["mask_block"], True,
+                                       backward=lambda lv, k=share: scaler.scale(lv * k).backward(),
+                                       amp=lambda: autocast(dev, t["amp"]))
+                           for v in views) / len(views)
+            else:
+                with autocast(dev, t["amp"]):
+                    loss = sum(masked_loss(student, teacher, predictor, v, p["mask_ratio"], p["mask_block"])
+                               for v in views) / len(views)
+                scaler.scale(loss).backward()
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             scaler.step(opt)
