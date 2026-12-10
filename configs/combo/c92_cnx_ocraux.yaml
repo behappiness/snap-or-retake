@@ -1,6 +1,6 @@
-# c92_cnx_ocraux = c70_cnx_data8 + auxiliary targets from training-time OCR (10 Dec, user; train.aux ocr: Tesseract 5 on each training
+# c92_cnx_ocraux = c85_cnx_v8b (ConvNeXt on v8b, seed 42 on the RTX 3060) + auxiliary targets from training-time OCR (10 Dec, user; train.aux ocr: Tesseract 5 on each training
 # photograph's page at 200 dpi in its language - mean / 25th-percentile word confidence, share below 60, log words /
 # characters / lines; logs/_ocr_train_features.py). Training only, never input; test photographs never OCRed. Weight 0.01
-# in all, as c27's keys. One change; against c70, seed 42.
-base: c70_cnx_data8.yaml
+# in all, as c27's keys. One change; against c85 (same GPU, data and seed).
+base: c85_cnx_v8b.yaml
 train: {aux: {ocr: 0.01}}
