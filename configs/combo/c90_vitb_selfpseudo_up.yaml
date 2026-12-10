@@ -1,0 +1,5 @@
+# c90 = c79 with the pseudo-labelled test photographs balanced by their labels (10 Dec, user: does the ConvNeXt finding,
+# pseudo-labels + upsampling, hold for the ViT?): c72 + its own pseudo-labels (c72self_band) + the c60/c83 bin rule.
+# One change against c79 (upsampling), two against c72; seed 42, the four folds on four rented 4090s.
+base: c72_vitb_pv1.yaml
+train: {pseudo: {dir: data/work/pseudo/c72self_band, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}
