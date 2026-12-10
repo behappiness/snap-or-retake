@@ -1,4 +1,4 @@
-# c68 = c64 (final page data) starting from the p4 backbone (128-px blocks at 50%, 8 epochs, lr 1e-5; models/pretrain/p4_cnx):
-# one change against c64.
-base: c64_cnx_data7.yaml
+# c68 = c70 (final page data) starting from the p4 backbone (128-px blocks at 50%, 8 epochs, lr 1e-5; models/pretrain/p4_cnx):
+# one change against c70.
+base: c70_cnx_data8.yaml
 model: {init_backbone: models/pretrain/p4_cnx/backbone.pt}

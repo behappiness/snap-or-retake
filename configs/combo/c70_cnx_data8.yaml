@@ -1,0 +1,8 @@
+# c70 = c32 on the final page data (10 Dec, user; T82b): every photograph re-segmented by one pipeline (SAM 2.1 + grid,
+# the ranker refitted on all 15 corrected marks), the rect view with the whole-photograph fallback below p 0.5 and the
+# torn-page rule (rect_v8_p05), bgaug masks = the corrected hand marks on train and v8 on test (mask_final5). The base of
+# every ConvNeXt run from here on, the final pretraining included; nothing else changes.
+base: c32_cnx_all2.yaml
+data:
+  mask_dir: mask_final5
+  views: [{}, {work: data/work/rect_v8_p05, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1086, 768]}]
