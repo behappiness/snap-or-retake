@@ -1,4 +1,4 @@
-# c63 = c32 starting from the p3 backbone (T56, 16 epochs at lr 3e-5, 128-px blocks at 75%, on a 3090; models/pretrain/p3_cnx): one change
+# c63 = c32 starting from the p3 backbone (T56, 16 epochs at lr 3e-5, 128-px blocks at 66%, on a 3090; models/pretrain/p3_cnx): one change
 # against c32 (c41 = the same from p1, no effect).
 base: c32_cnx_all2.yaml
 model: {init_backbone: models/pretrain/p3_cnx/backbone.pt}
