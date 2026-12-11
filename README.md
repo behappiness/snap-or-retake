@@ -128,8 +128,17 @@ score but no fold run, so the two hedge between the folds and the board.
 ## Checkpoints and data
 
 Everything the pipeline needs that is not code is in one archive, `snap_or_retake_handin.tar` (4.31 GB, SHA-256
-`2ba6d5d6a4f54972cb7775a99bbaa1841498e67974fab591e062253b10d84e2f`). Download link: **to be added**.
-Extract it at the repository root: `tar xf snap_or_retake_handin.tar`. It holds:
+`2ba6d5d6a4f54972cb7775a99bbaa1841498e67974fab591e062253b10d84e2f`), published zstd-compressed in three parts
+(GitHub allows 2 GB per file) on the release **[v1.0](https://github.com/behappiness/snap-or-retake/releases/tag/v1.0)**.
+Download and unpack at the repository root:
+
+```bash
+gh release download v1.0 --repo behappiness/snap-or-retake        # or the three parts and SHA256SUMS from the page
+sha256sum -c SHA256SUMS                                            # the three parts
+cat snap_or_retake_handin.tar.zst.part* | zstd -d | tar x          # models/ and data/work/ appear in place
+```
+
+It holds:
 
 - the 15 checkpoints of the two picks (`models/combo/c100_all`, `c98_all`, `c103_all`) and the pv1b backbone;
 - the out-of-fold predictions of the fold runs the corrections are fitted on (`models/combo/c83_cnx_pseudo_up`,
@@ -161,6 +170,11 @@ The checkpoints one by one:
 | `models/pretrain/pv1b_vit/backbone.pt` | 341 MB | `fe97580fb426e825f15ce77265002cc2e2a55e50b29f8e904dc9cd80e36a2376` |
 
 The last row is the pv1b backbone the ViT runs start from (needed only to retrain them).
+
+Licences: the checkpoints are fine-tuned from Meta's DINOv3 backbones and are distributed under the
+[DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/); SAM 2.1 (page masks) is Apache-2.0.
+The derived data in the archive (page-mask ranker, hand marks, OCR features, pseudo-labels, out-of-fold predictions)
+come from the course's competition dataset and are for reproducing this hand-in.
 
 ---
 
