@@ -46,13 +46,56 @@ docker run --rm --gpus all -v "$PWD:/workspace" -w /workspace \
 ```
 
 It prints one usability per photograph and writes `image_id,usability` to `--out`. `--pick pick2` runs the second
-pick, and `--keep <new folder>` keeps the mask and the views to look at. It needs the checkpoints below in
-`models/combo/` and `data/work/sam_ranker_s21g3.pkl` (the mask ranker); SAM 2.1 large is downloaded from Hugging Face
-on the first run. Checked on three test photographs: it reproduces the submitted values of both picks exactly.
+pick, and `--keep <new folder>` keeps the mask and the views to look at. Any JPEG or PNG works, under any file name.
+Before the first run, extract the hand-in bundle at the repository root (section *Checkpoints and data* below) and put
+the competition data in `data/raw/` (`train.csv`, `sample_submission.csv`, `train/`, `test/`); SAM 2.1 large is
+downloaded from Hugging Face on the first run. Checked in a fresh clone with only the bundle: it reproduces the
+submitted values of both picks exactly on three test photographs.
 
-To predict the whole test set and write a submission instead: `bash scripts/all_data.sh <config> models/combo/<run> <seeds>`
-writes `data/work/allpreds/<run>.csv` (training any seed that is missing), then
-`python scripts/blend.py configs/blends/final_pick1_ocr.yaml --out submissions/final_pick1_ocr.csv`.
+To predict the whole test set and write the two submissions from the bundle's checkpoints (the reference views must be
+cached first; see step 3 below):
+
+```bash
+bash scripts/all_data.sh configs/combo/c100_cnx_final_ocr_student.yaml models/combo/c100_all 42 1 2 3 4   # -> data/work/allpreds/c100_all.csv
+bash scripts/all_data.sh configs/combo/c98_vitb_pv1b_ocr.yaml models/combo/c98_all 42 1 2 3 4
+bash scripts/all_data.sh configs/combo/c103_vitb_iter2_student.yaml models/combo/c103_all 42 1 2 3 4
+python scripts/blend.py configs/blends/final_pick1_ocr.yaml --out submissions/final_pick1_ocr.csv
+python scripts/blend.py configs/blends/final_iter2_vitstudent.yaml --out submissions/final_iter2_vitstudent.csv
+```
+
+(`all_data.sh` trains a seed only if its checkpoint is missing, so with the bundle it only predicts.)
+
+## Reproducing the training from scratch
+
+Every command runs in the image from the repository root (`docker compose run --rm dev <command>` or the
+`docker run` above); times are for one RTX 3090.
+
+1. Page masks for every photograph (SAM 2.1 large, 16 x 16 point grid, the learned ranker from the bundle; about 25 min):
+   `python -m scripts.page_mask_sam --model facebook/sam2.1-hiera-large --grid 16 --ranker data/work/sam_ranker_s21g3.pkl --no-vis --out data/work/mask_sam_v8`
+2. The rectified views, v8b rules: `python scripts/rectify.py --corners sam --masks data/work/mask_sam_v8 --use-uncertain --frame-touches 5 --out data/work/rect_v8b`
+3. The reference views: `python -m src.prepare --config configs/combo/c98_vitb_pv1b_ocr.yaml`
+4. The background-augmentation masks: SAM's, replaced by the hand marks on training photographs (the bundle's
+   `data/work/labelstudio/marks.csv`: a good / bad verdict on SAM's page for each of the 1841 training photographs,
+   the page redrawn where it was bad; never on a test photograph): `python -m scripts.label_masks apply --masks data/work/mask_sam_v8 --out data/work/mask_final5`
+5. The OCR auxiliary targets, training photographs only (the bundle has the result, `data/work/features/ocr_train.csv`;
+   to redo it: the 200 dpi views `python scripts/rectify.py --corners sam --masks data/work/mask_sam_v8 --use-uncertain --frame-touches 5 --height 2339 --splits train --out data/work/rect_v8b_200dpi`,
+   then `python scripts/ocr_train_features.py 14`, which needs Tesseract 5 with `hun` and `eng`, not in the image).
+6. The ViT pretraining pv1b (6 epochs of about 10 min; the bundle has `models/pretrain/pv1b_vit/backbone.pt`):
+   `python -m src.pretrain --config configs/pretrain/pv1b_vit.yaml --out models/pretrain/pv1b_vit`
+7. The teachers, all data, 5 seeds each (ViT about 75 min a seed, ConvNeXt about 27):
+   `bash scripts/all_data.sh configs/combo/c98_vitb_pv1b_ocr.yaml models/combo/c98_all 42 1 2 3 4` and the same for
+   `configs/combo/c99_cnx_final_ocr.yaml models/combo/c99_all`.
+8. The teacher labels (corrected on the fold runs c92 + c93, whose out-of-fold predictions are in the bundle):
+   `python scripts/pseudo.py --blend configs/blends/final_ocr_teachers_gap.yaml --out data/work/pseudo/final_ocr_gap`
+9. The students, 5 seeds each (ConvNeXt about 62 min a seed, ViT about 2.5 h): `bash scripts/all_data.sh` with
+   `configs/combo/c100_cnx_final_ocr_student.yaml models/combo/c100_all` and `configs/combo/c101_vitb_ocr_student.yaml models/combo/c101_all`.
+10. The second iteration: `python scripts/pseudo.py --blend configs/blends/final_pick2_studentpair.yaml --out data/work/pseudo/iter2_gap`,
+    then `bash scripts/all_data.sh configs/combo/c103_vitb_iter2_student.yaml models/combo/c103_all 42 1 2 3 4`.
+11. The two submissions: the two `scripts/blend.py` lines above.
+
+Steps 8 and 10 need the four fold runs the corrections are fitted on (c83, c92, c93, c94: their out-of-fold
+predictions are in the bundle); to retrain them: `python scripts/run.py configs/combo/<run>.yaml models/combo/<run> --seeds 42`
+(c92 also seed 1, c93 seeds 1 and 2). Every number in EXPERIMENTS.md comes from such a folder via `python scripts/compare.py <parent> <run>`.
 
 ## How we got there
 
@@ -82,9 +125,21 @@ from them; c103 was a second iteration. Every file with a student beat its predi
 (0.10220). Pick 1 is the most fold-backed student file; pick 2, the second-iteration ViT student, has the best public
 score but no fold run, so the two hedge between the folds and the board.
 
-## Checkpoints
+## Checkpoints and data
 
-Download link: **to be added** (the 15 checkpoints of the two picks, 3.97 GB). Put them at the paths below.
+Everything the pipeline needs that is not code is in one archive, `snap_or_retake_handin.tar` (4.31 GB, SHA-256
+`2ba6d5d6a4f54972cb7775a99bbaa1841498e67974fab591e062253b10d84e2f`). Download link: **to be added**.
+Extract it at the repository root: `tar xf snap_or_retake_handin.tar`. It holds:
+
+- the 15 checkpoints of the two picks (`models/combo/c100_all`, `c98_all`, `c103_all`) and the pv1b backbone;
+- the out-of-fold predictions of the fold runs the corrections are fitted on (`models/combo/c83_cnx_pseudo_up`,
+  `c92_cnx_ocraux`, `c93_vitb_ocraux`, `c94_vitb_pairpseudo_up`: `*_val.csv` and `config.yaml`);
+- the page-mask ranker `data/work/sam_ranker_s21g3.pkl`, the training hand marks `data/work/labelstudio/marks.csv`,
+  the OCR features of the training photographs `data/work/features/ocr_train.csv`, and the two pseudo-label sets
+  `data/work/pseudo/final_ocr_gap/all.csv` and `iter2_gap/all.csv`.
+
+The checkpoints one by one:
+
 
 | file | size | SHA-256 |
 |---|---|---|
