@@ -1,0 +1,8 @@
+# 11 Dec: final pick 1, the all-data student pair: c91 (ConvNeXt, pseudo-labels from the final pair c87 + c88 with
+# shift_gap, low ones upsampled; v8b; 3 seeds) + c87 (ViT, pv1, v8b; 3 seeds), 50/50, shift_gap fitted on the fold
+# versions, seed 42 for both (like for like with c83, which has seed 42 only): c83 + c72_s42.
+groups: {cnx: [models/combo/c83_cnx_pseudo_up], vit: [models/combo/c72_s42]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap
+test_from: {cnx: data/work/allpreds/c91_all.csv, vit: data/work/allpreds/c87_all.csv}

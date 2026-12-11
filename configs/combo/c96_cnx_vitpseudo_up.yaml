@@ -1,0 +1,5 @@
+# c96 = c83 with the ViT alone as teacher instead of the pair (11 Dec, user: a ConvNeXt student with the ViT teacher):
+# pseudo-labels from c72's fold models, shift_band (pseudo/c72self_band, the c79/c90 set), low ones upsampled.
+# One change against c83 (the teacher: ViT alone vs the c70 + c72 pair). Seed 42, four folds, RTX 3060 (a seed change).
+base: c83_cnx_pseudo_up.yaml
+train: {pseudo: {dir: data/work/pseudo/c72self_band}}

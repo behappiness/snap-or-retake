@@ -1,0 +1,5 @@
+# pv1b = pv1 on the v8b rect views (11 Dec, user: redo the ViT pretraining on the newest views; 61 train and 56 test
+# views differ from v8). Same recipe: single 16-px patches at 50%, lr 1e-5, 6 epochs, every epoch kept. One change.
+base: pv1_vit.yaml
+data:
+  views: [{}, {work: data/work/rect_v8b, cache_size: 1448, page_mask: full, bgaug: null, image_size: [1088, 768]}]

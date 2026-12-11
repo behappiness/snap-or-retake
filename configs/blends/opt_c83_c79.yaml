@@ -1,0 +1,5 @@
+# 11 Dec 00:55: an upload option (the user wants to see the ViT pseudo-label runs): c83_c79, shift_gap
+groups: {cnx: [models/combo/c83_cnx_pseudo_up], vit: [models/combo/c79_vitb_selfpseudo]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap

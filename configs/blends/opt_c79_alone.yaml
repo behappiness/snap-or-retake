@@ -1,0 +1,5 @@
+# 11 Dec 00:55: an upload option (the user wants to see the ViT pseudo-label runs): c79_alone, shift_band
+groups: {vit: [models/combo/c79_vitb_selfpseudo]}
+method: fixed
+weights: {vit: 1.0}
+calibrate: shift_band

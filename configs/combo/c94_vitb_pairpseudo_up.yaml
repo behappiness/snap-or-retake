@@ -1,0 +1,5 @@
+# c94 = c90 with the pair as teacher instead of the ViT itself (11 Dec, user: teach the ViT with the ConvNeXt):
+# pseudo-labels from the c70 + c72 pair, shift_gap (the c78/c83 set), low ones upsampled (the c60/c83 bin rule).
+# One change against c90 (the teacher); the c83 recipe on the ViT. Seed 42, four folds.
+base: c72_vitb_pv1.yaml
+train: {pseudo: {dir: data/work/pseudo/c70c72_gap, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}

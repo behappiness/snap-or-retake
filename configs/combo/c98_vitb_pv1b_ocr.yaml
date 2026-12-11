@@ -1,0 +1,4 @@
+# c98 = c97 + OCR auxiliary targets (train.aux ocr 0.01, as c93): the new base ViT if c93's three seeds put the OCR
+# targets' 95% interval below zero against c72 (11 Dec, user's rule). One change against c97.
+base: c97_vitb_pv1b.yaml
+train: {aux: {ocr: 0.01}}

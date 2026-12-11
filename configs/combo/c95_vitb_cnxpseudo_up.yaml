@@ -1,0 +1,5 @@
+# c95 = c90 with the ConvNeXt student c83 as the only teacher (11 Dec, user: teach the ViT with the ConvNeXt):
+# pseudo-labels from c83's seed-42 fold models, shift_band (pseudo/c83_band), low ones upsampled (the c83 bin rule).
+# One change against c90 (the teacher); against c94, a teacher without the ViT in it. Seed 42, four folds.
+base: c72_vitb_pv1.yaml
+train: {pseudo: {dir: data/work/pseudo/c83_band, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}

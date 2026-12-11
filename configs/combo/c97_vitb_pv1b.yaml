@@ -1,0 +1,5 @@
+# c97 = c87 from the pv1b backbone (pv1's recipe on the v8b views; 11 Dec, user: redo the pretraining on the newest
+# views). One change against c87. Its fold run (seed 42) checks pv1b against pv1 (vs c72/c87 data) and is the fold
+# stand-in for the correction; its all-data seeds are the new base ViT if OCR targets are not adopted.
+base: c87_vitb_final.yaml
+model: {init_backbone: models/pretrain/pv1b_vit/backbone.pt}
