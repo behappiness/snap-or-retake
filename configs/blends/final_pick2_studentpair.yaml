@@ -1,0 +1,7 @@
+# 11 Dec: final pick 2 option b, the two OCR students as a pair: c100 + c101 (5 seeds each), 50/50, shift_gap fitted on
+# c83 + c94 (the two students without OCR, seed 42 each).
+groups: {cnx: [models/combo/c83_cnx_pseudo_up], vit: [models/combo/c94_vitb_pairpseudo_up]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap
+test_from: {cnx: data/work/allpreds/c100_all.csv, vit: data/work/allpreds/c101_all.csv}

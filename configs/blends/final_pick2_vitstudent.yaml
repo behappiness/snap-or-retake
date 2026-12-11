@@ -1,0 +1,7 @@
+# 11 Dec: final pick 2 option a, the ViT OCR student alone: c101 (5 seeds), shift_band fitted on its nearest fold
+# version c94 (the ViT taught by the pair, upsampled, no OCR, v8, pv1; seed 42).
+groups: {vit: [models/combo/c94_vitb_pairpseudo_up]}
+method: fixed
+weights: {vit: 1.0}
+calibrate: shift_band
+test_from: {vit: data/work/allpreds/c101_all.csv}

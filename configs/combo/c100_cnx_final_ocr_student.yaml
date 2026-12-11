@@ -1,0 +1,5 @@
+# c100 = c99 (ConvNeXt, v8b, OCR aux) + pseudo-labels from the final OCR teacher pair (c99 + c98, shift_gap:
+# configs/blends/final_ocr_teachers_gap.yaml -> data/work/pseudo/final_ocr_gap/all.csv) + the c83 upsampling. The c91
+# recipe with OCR; OCR together with pseudo-labels never ran on the folds.
+base: c99_cnx_final_ocr.yaml
+train: {pseudo: {dir: data/work/pseudo/final_ocr_gap, bins: {width: 0.05, ratio: 0.25, target: max, min_bin: 10}}}

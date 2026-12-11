@@ -1,0 +1,8 @@
+# 11 Dec: final pick 1, the all-data OCR student pair: c100 (ConvNeXt student: OCR aux, pseudo-labels from c99 + c98
+# with shift_gap, upsampled; 5 seeds) + c98 (ViT, pv1b, v8b, OCR aux; 5 seeds), 50/50, shift_gap fitted on the nearest
+# fold versions: c83 (the ConvNeXt student without OCR, v8, seed 42) and c93 (ViT pv1 + OCR, 3 seeds).
+groups: {cnx: [models/combo/c83_cnx_pseudo_up], vit: [models/combo/c93_vitb_ocraux]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap
+test_from: {cnx: data/work/allpreds/c100_all.csv, vit: data/work/allpreds/c98_all.csv}

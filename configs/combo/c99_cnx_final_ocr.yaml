@@ -1,0 +1,4 @@
+# c99 = c88 (final all-data ConvNeXt, v8b) + the OCR auxiliary targets (train.aux ocr 0.01, as c92: −0.0018
+# [−0.0037, +0.0002], calibrated −0.0033 on 2 seeds vs c85). User's choice, 11 Dec 12:40: OCR on both models.
+base: c88_cnx_final.yaml
+train: {aux: {ocr: 0.01}}

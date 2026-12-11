@@ -1,0 +1,8 @@
+# 11 Dec: the final all-data OCR teacher pair, c99 (ConvNeXt, v8b, OCR) + c98 (ViT, pv1b, v8b, OCR), 50/50, shift_gap
+# fitted on the nearest fold versions (c92: c85 + OCR, 2 seeds; c93: pv1 + OCR, 3 seeds; no pv1b + OCR fold run).
+# Pick B, and the teacher of the c100 student.
+groups: {cnx: [models/combo/c92_cnx_ocraux], vit: [models/combo/c93_vitb_ocraux]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap
+test_from: {cnx: data/work/allpreds/c99_all.csv, vit: data/work/allpreds/c98_all.csv}
