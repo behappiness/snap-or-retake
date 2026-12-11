@@ -128,9 +128,9 @@ score but no fold run, so the two hedge between the folds and the board.
 ## AI assistance
 
 Claude Opus 5.5 (Anthropic), working through Claude Code, assisted throughout the project: it scheduled and ran the
-experiments on the local GPUs and the rented machines, wrote and reviewed code, proposed ideas and tricks to test,
-analysed the fold results, and drafted the documentation, including this README and EXPERIMENTS.md. The decisions
-were mine: which rules apply, which results to adopt, and the two final submissions.
+experiments, wrote and reviewed code, proposed ideas and tricks to test beside my own, and drafted the documentation,
+including this README and EXPERIMENTS.md. The decisions were mine: which rules apply, which results to adopt, and the
+two final submissions.
 
 ## Checkpoints and data
 
