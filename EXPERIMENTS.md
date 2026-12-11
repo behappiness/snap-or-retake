@@ -102,9 +102,11 @@ table, marked "no", and the next step builds on the last one that did.
 | 80 | row 79 with the ViT student of row 74 in place of the base ViT | both halves students | c83 + c94, shift_gap | | | | | 0.0881 | no (+0.0011: two students of one teacher err alike, error correlation 0.935 vs 0.880) |
 | 81 | **final pick 1**: row 79 trained on every photograph, OCR targets on both families (rows 65, 73), v8b views, 5 seeds each; the teacher pair c99 + c98 labels the test photographs; members c100 (ConvNeXt student) + c98 (ViT, pv1b); public **0.10042** | rows 63, 64, 65, 72, 73 together | `configs/blends/final_pick1_ocr.yaml` (stand-in c83 + c93) | | | | | 0.0868 (weighted 0.0944) | **selected** |
 | 82 | the teacher pair of row 81 without students: c99 + c98; public 0.10220 | the hedge without pseudo-labels | `configs/blends/final_ocr_teachers_gap.yaml` (stand-in c92 + c93) | | | | | 0.0864 | not selected (0.0018 behind the students on the board) |
-| 83 | **final pick 2**: the ViT student of row 81's chain (c101, as row 74 with OCR) taught a second time by the student pair c100 + c101: c103 alone, 5 seeds, shift_band; public **0.09978** (c101 alone 0.09999; c100 + c101 0.10016) | a second pseudo-label iteration; the board favoured the ViT student | `configs/blends/final_iter2_vitstudent.yaml` | | | | | no fold run (c94 as a proxy: 0.0908) | **selected** (user: a hedge between the folds and the board) |
+| 83 | row 81 with the ViT student c101 in place of c98 (as row 80, with OCR, all data, 5 seeds): c100 + c101, shift_gap; public 0.10016 | row 74 on the full chain | `configs/blends/final_pick2_studentpair.yaml` (stand-in c83 + c94) | | | | | 0.0881 | not selected (row 80 on the folds; shares c100 with pick 1) |
+| 84 | the ViT student c101 alone, shift_band; public 0.09999 | the board favoured the ViT student | `configs/blends/final_pick2_vitstudent.yaml` (stand-in c94) | | | | | 0.0908 | not selected (c103, its second iteration, took its place) |
+| 85 | **final pick 2**: row 84's ViT student taught a second time by the student pair c100 + c101: c103 alone, 5 seeds, shift_band; public **0.09978** | a second pseudo-label iteration; the board favoured the ViT student | `configs/blends/final_iter2_vitstudent.yaml` | | | | | no fold run (c94 as a proxy: 0.0908) | **selected** (user: a hedge between the folds and the board) |
 
-Rows 57-83 (4-fold split, `group_strict`): a run's fold and out-of-fold columns are its *single* score, each photograph's squared error averaged over the run's seeds (42 1 2 unless the row names others), `eval_ok` rows; the differences in brackets are `scripts/compare.py` against the parent on the shared seeds, with the 95% page-bootstrap interval. Rows 75-83 are blends, scored after their nested correction; the final picks are trained on every photograph and have no out-of-fold rows of their own, so their columns show the fold stand-ins named in the config column. Every run of this period, including the ones off this chain, is in `reports/experiment_index.md`.
+Rows 57-85 (4-fold split, `group_strict`): a run's fold and out-of-fold columns are its *single* score, each photograph's squared error averaged over the run's seeds (42 1 2 unless the row names others), `eval_ok` rows; the differences in brackets are `scripts/compare.py` against the parent on the shared seeds, with the 95% page-bootstrap interval. Rows 75-85 are blends, scored after their nested correction; the final picks are trained on every photograph and have no out-of-fold rows of their own, so their columns show the fold stand-ins named in the config column. Every run of this period, including the ones off this chain, is in `reports/experiment_index.md`.
 
 Learning-rate range test (lecture 5, lab 4 E2; `scripts/lr_range.py`, row 11's network, 150 steps from 1e-7 to 1e-1): the loss stays flat up to about 1e-3 and blows up from 2e-3, so a tenth of that, 1e-4 to 2e-4, is the ceiling; row 6's 1e-4 sits on it.
 
@@ -143,7 +145,7 @@ weights and the photo-only ablation build on c19; c15 (calibrated pseudo-labels)
 10-12 is running; T52 is now c12 trained on every photograph (`logs/c12_all.sh`) and its nested check
 (`configs/combo/c12_drop*.yaml`).
 
-**Joining the chain.** Rows 57-83 of the table at the top carry this combination on the 4-fold split to the two selected submissions (11 Dec).
+**Joining the chain.** Rows 57-85 of the table at the top carry this combination on the 4-fold split to the two selected submissions (11 Dec).
 
 ## The 4-fold split (from 6 Dec)
 
