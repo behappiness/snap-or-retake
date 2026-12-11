@@ -100,11 +100,11 @@ table, marked "no", and the next step builds on the last one that did.
 | 78 | row 77 with the ConvNeXt student of row 63 | the student gain, in the pair | `configs/blends/pick1_c91_c87_gap.yaml` (fold versions c83 + c72) | | | | | 0.0871 | yes (−0.0011) |
 | 79 | row 78 with the pv1b ViT of row 72 (seed 42) | as row 72 | c83 + c97, shift_gap | | | | | 0.0870 | yes (−0.0001 against the seed-42 pair, 0.0874 → 0.0870) |
 | 80 | row 79 with the ViT student of row 74 in place of the base ViT | both halves students | c83 + c94, shift_gap | | | | | 0.0881 | no (+0.0011: two students of one teacher err alike, error correlation 0.935 vs 0.880) |
-| 81 | **final pick 1**: row 79 trained on every photograph, OCR targets on both families (rows 65, 73), v8b views, 5 seeds each; the teacher pair c99 + c98 labels the test photographs; members c100 (ConvNeXt student) + c98 (ViT, pv1b); public **0.10042** | rows 63, 64, 65, 72, 73 together | `configs/blends/final_pick1_ocr.yaml` (stand-in c83 + c93) | | | | | 0.0868 (weighted 0.0944) | **selected** |
-| 82 | the teacher pair of row 81 without students: c99 + c98; public 0.10220 | the hedge without pseudo-labels | `configs/blends/final_ocr_teachers_gap.yaml` (stand-in c92 + c93) | | | | | 0.0864 | not selected (0.0018 behind the students on the board) |
-| 83 | row 81 with the ViT student c101 in place of c98 (as row 80, with OCR, all data, 5 seeds): c100 + c101, shift_gap; public 0.10016 | row 74 on the full chain | `configs/blends/final_pick2_studentpair.yaml` (stand-in c83 + c94) | | | | | 0.0881 | not selected (row 80 on the folds; shares c100 with pick 1) |
-| 84 | the ViT student c101 alone, shift_band; public 0.09999 | the board favoured the ViT student | `configs/blends/final_pick2_vitstudent.yaml` (stand-in c94) | | | | | 0.0908 | not selected (c103, its second iteration, took its place) |
-| 85 | **final pick 2**: row 84's ViT student taught a second time by the student pair c100 + c101: c103 alone, 5 seeds, shift_band; public **0.09978** | a second pseudo-label iteration; the board favoured the ViT student | `configs/blends/final_iter2_vitstudent.yaml` | | | | | no fold run (c94 as a proxy: 0.0908) | **selected** (user: a hedge between the folds and the board) |
+| 81 | **final pick 1**: row 79 trained on every photograph, OCR targets on both families (rows 65, 73), v8b views, 5 seeds each; the teacher pair c99 + c98 labels the test photographs; members c100 (ConvNeXt student) + c98 (ViT, pv1b); public **0.10042**, private **0.10032** | rows 63, 64, 65, 72, 73 together | `configs/blends/final_pick1_ocr.yaml` (stand-in c83 + c93) | | | | | 0.0868 (weighted 0.0944) | **selected** |
+| 82 | the teacher pair of row 81 without students: c99 + c98; public 0.10220, private 0.10132 | the hedge without pseudo-labels | `configs/blends/final_ocr_teachers_gap.yaml` (stand-in c92 + c93) | | | | | 0.0864 | not selected (0.0018 behind the students on the board) |
+| 83 | row 81 with the ViT student c101 in place of c98 (as row 80, with OCR, all data, 5 seeds): c100 + c101, shift_gap; public 0.10016, private 0.10069 | row 74 on the full chain | `configs/blends/final_pick2_studentpair.yaml` (stand-in c83 + c94) | | | | | 0.0881 | not selected (row 80 on the folds; shares c100 with pick 1) |
+| 84 | the ViT student c101 alone, shift_band; public 0.09999, private 0.10000 (our best private file) | the board favoured the ViT student | `configs/blends/final_pick2_vitstudent.yaml` (stand-in c94) | | | | | 0.0908 | not selected (c103, its second iteration, took its place) |
+| 85 | **final pick 2**: row 84's ViT student taught a second time by the student pair c100 + c101: c103 alone, 5 seeds, shift_band; public **0.09978**, private 0.10034 | a second pseudo-label iteration; the board favoured the ViT student | `configs/blends/final_iter2_vitstudent.yaml` | | | | | no fold run (c94 as a proxy: 0.0908) | **selected** (user: a hedge between the folds and the board) |
 
 Rows 57-85 (4-fold split, `group_strict`): a run's fold and out-of-fold columns are its *single* score, each photograph's squared error averaged over the run's seeds (42 1 2 unless the row names others), `eval_ok` rows; the differences in brackets are `scripts/compare.py` against the parent on the shared seeds, with the 95% page-bootstrap interval. Rows 75-85 are blends, scored after their nested correction; the final picks are trained on every photograph and have no out-of-fold rows of their own, so their columns show the fold stand-ins named in the config column. Every run of this period, including the ones off this chain, is in `reports/experiment_index.md`.
 
@@ -222,14 +222,85 @@ Second pseudo-label iteration (user, 11 Dec 18:00): the first-iteration student 
 
 **Final selection (user, 11 Dec ~21:00):** `final_pick1_ocr` (c100 + c98: the most fold-backed student file, best weighted stand-in 0.0944, public 0.10042) and `final_iter2_vitstudent` (c103 alone: best public 0.09978, no fold run). Ranked by fold evidence, c103 is last and the teacher pair c99 + c98 first; the board ranks them the other way round. The two share no model, so the pair hedges between the folds and the board; this departs from the OOF-only rule for the second pick, by the user's choice.
 
+**Private leaderboard (revealed after the close, 11 Dec).** The private board is the RMSE on the other two thirds of
+the test pages; every upload's private score is now the `private` column of `reports/submissions.csv`. Pick 1
+`final_pick1_ocr` **0.10032**, pick 2 `final_iter2_vitstudent` 0.10034; the better pick counts: **4th** on the course
+leaderboard (1st 0.09704, 2nd 0.09904, 3rd 0.10016), well under the signature line (0.157). Our best private file was not
+picked: `final_pick2_vitstudent` (c101 alone) 0.10000, which would have placed 3rd.
+
+How the three scores agree, over the 28 uploads since c12 that have an OOF value: OOF vs public Pearson 0.76, OOF vs
+private 0.78; public vs private 0.89 (Spearman 0.94). Over 31 pairs of uploads that test one decision each (the main
+ones below), the public and private differences have the same sign 26 times, and they differ by 0.0014 (sd). The OOF fit (`scripts/public_fit.py`) predicted the
+public score with a mean residual of −0.0025 (sd 0.0025) and the private one with −0.0044 (sd 0.0034): the test liked
+our models more than the fit said, the private pages more so. Private minus public is −0.0015 to −0.0064 for every
+upload with a ConvNeXt from c12 to the 9 Dec pairs (c12 −0.0050, c19 −0.0064, c32 −0.0038, c32 + c33 −0.0034) and
+about zero for the ViT alone up to 8 Dec (c14 −0.0000, c28 −0.0000, c33 −0.0006): up to 9 Dec the public third of the
+pages was harder for the ConvNeXt than the rest (why is not measured). Later the pattern breaks: c87, the 10 Dec ViT
+alone, −0.0018; on the last day the gap closes (pick 1 −0.0001, c103 +0.0006).
+
+Decisions as differences between uploads (B − A, negative is better; OOF of the fold versions or stand-ins):
+
+| decision | B vs A | OOF | public | private | verdict |
+|---|---|---|---|---|---|
+| drop the pinning pseudo-labels | c12 vs c9 | −0.0040 | −0.0172 | **−0.0215** | right |
+| linear calibration | c9_linear vs c9 | −0.0008 | −0.0054 | **−0.0069** | right |
+| linear calibration on the blend | c32_c14_linear vs c32_c14_5050 | +0.0009 | −0.0010 | −0.0013 | right |
+| ConvNeXt + ViT pair vs the ViT alone (fold models) | c32_c33_linear vs c33 | −0.0032 | −0.0029 | **−0.0057** | right |
+| ConvNeXt + ViT pair vs the ConvNeXt alone (fold models) | c32_c14_5050 vs c32 | −0.0033 | −0.0034 | −0.0023 | right |
+| ViT: 18 epochs, A4 rect view | c33 vs c28 | −0.0048 | −0.0012 | −0.0018 | right |
+| correction weighted to the test labels (T84) | all_lintest vs all_linear | +0.0005 | −0.0010 | −0.0016 | right (the board's hypothesis, not OOF) |
+| reject ConvNeXt pretraining on test pixels | c74 vs c70 | +0.0009 | +0.0028 | +0.0029 | right |
+| pseudo-labels from the pair + upsampling | c83 vs c70 | −0.0066 | −0.0045 | **−0.0052** | right |
+| plain pseudo-labels (not adopted) | c37 + c33 vs c32 + c33 | +0.0002 | −0.0003 | +0.0015 | right to leave out |
+| v8b views + pv1 ViT, all-data teachers | final_teachers_gap vs all6_shiftgap | +0.0007 | −0.0018 | −0.0009 | right |
+| the ConvNeXt student in place of its teacher | final_pick1_ocr vs final_ocr_teachers_gap | +0.0004 | −0.0018 | −0.0010 | right |
+| all-data vs fold models (pair) | all_linear vs c32_c33_linear | 0 | −0.0021 | −0.0007 | gain a third of the public one |
+| all-data vs fold models (c12) | c12_all vs c12 | 0 | +0.0010 | +0.0009 | no gain shown |
+| six ConvNeXt seeds vs three | all6_lintest vs all_lintest | 0 | +0.0001 | +0.0001 | no effect |
+| OCR teachers (+ pv1b, 5 seeds) vs the 10 Dec teachers | final_ocr_teachers_gap vs final_teachers_gap | −0.0018 | +0.0001 | +0.0004 | no gain shown |
+| the 11 Dec chain on the ViT alone (OCR, pv1b, student, 5 seeds) | c101 vs c87 | 0 | −0.0021 | −0.0003 | no gain shown |
+| pick 1 vs the 10 Dec ViT alone | final_pick1_ocr vs c87_alone_band | −0.0039 | −0.0017 | −0.0000 | no gain shown |
+| second pseudo-label iteration | c103 vs c101 | 0 | −0.0002 | +0.0003 | no gain shown; chosen on the board |
+| `shift_gap` vs `linear_test` | all6_shiftgap vs all6_lintest | −0.0013 | +0.0001 | **+0.0007** | wrong |
+| `shift_gap` vs `logit_test` | all6_shiftgap vs all6_logit | −0.0016 | +0.0005 | **+0.0010** | wrong |
+| `shift_band` vs `linear_test` | all6_shift vs all6_lintest | −0.0010 | +0.0002 | +0.0008 | wrong |
+| the ViT alone vs the teacher pair (10 Dec) | c87_alone_band vs final_teachers_gap | +0.0025 | −0.0000 | −0.0006 | folds wrong |
+| the ViT student alone vs the student pair | c101 vs final_pick2_studentpair | +0.0027 | −0.0002 | −0.0007 | folds wrong |
+
+What was right: every large step the folds found carried to the private pages, often with more gain than on the folds
+(unpinning the pseudo-labels, calibration, the two-family pair while the ViT was weak, upsampled pseudo-labels), and every
+step the folds or the board rejected stayed rejected (test-domain ConvNeXt pretraining, plain pseudo-labels).
+
+Where we misled ourselves:
+
+1. **The correction.** `shift_gap` (and `shift_band` for single models) was chosen on 9 Dec by its OOF gain (−0.0013 vs
+   `linear_test`, −0.0016 vs `logit_test`, row 76). On the private pages it is 0.0007 and 0.0010 worse, on the same
+   members, so page noise largely cancels; the public board leaned the same way (`logit_test` best of the four), inside its
+   noise. Both final picks carry it. Hypothesis: the shift corrections are fitted to the out-of-fold errors of fold models,
+   which differ from those of all-data models on the test, while `linear_test` and `logit_test` fit only the label spread.
+   Untested: it needs the final models re-corrected and scored, which only a late submission can do.
+2. **The pair in the final form.** With fold models the pair beat the ViT alone by 0.0057 on the private pages, and the
+   folds kept ranking pairs first (+0.0025, +0.0027 for the ViT alone). Once the ViT had pv1 pretraining, the v8b views and
+   all the data, it alone was 0.0006-0.0007 better than the pair on the private pages (equal on the public ones). The stand-ins
+   are fold models, so the folds could not see this; the 8 Dec conclusion was carried to a model it was not confirmed on.
+3. **The last day was inside the noise.** The five files of 11 Dec span 0.10000-0.10132 on the private pages; pick 1 (0.10032) equals c87 alone from 10 Dec (0.10033, 3 seeds, no OCR, no students). Neither ranking found the
+   private order: the best OOF file (the OCR teacher pair) was 5th of these five, the best public file (c103) 3rd, and c101
+   (2nd public, 0.00021 behind c103) 1st. Replacing c101 by c103 on a 0.0002 public difference, a second iteration with no
+   fold run, was the selection noise the rules warn about; it cost 0.0003, and with it 3rd place (c101's 0.10000 vs 0.10016).
+4. **Why the students beat the fit.** On 11 Dec the student files beat their predicted public scores, read as pseudo-labels
+   transferring in a way the folds cannot see. The private residuals do not single out the students: c87 alone, no
+   student, beats its prediction by 0.0049, as c101 (0.0053) and c103 (0.0046); the pairs by 0.0010-0.0029. What beats the
+   fit is the all-data ViT alone, whose stand-ins (c72, c94: fold models) understate it.
+
 Leaderboard checks (public RMSE): row 6 trained on all photographs 0.13643; row 6's four fold models averaged 0.13564; the 16 fold models of rows 6-9 averaged (OOF 0.1149) 0.13559; the 24 fold models of the six-model mean (OOF 0.1116) with mirror TTA 0.13085 (`submissions/mean6_24folds_tta.csv`); row 21's four fold models with mirror TTA 0.12939 (`submissions/dinov2_pseudo_4fold_tta.csv`); the weighted mean of row 21 (x3) and three ConvNeXt models (OOF 0.1059) 0.12969 (`submissions/blend_dinov2x3_cnx3_tta.csv`); row 2's ResNet-18, four fold models, as a diagnostic, 0.15902 (`submissions/resnet18_768_4fold.csv`); the mean of rows 21 and 30, eight fold models, mirror TTA (OOF 0.1053) 0.12923 (`submissions/dinov2_base_ld_8folds_tta.csv`); the mean of rows 21, 30, 31 and 32 (four DINOv2 students, sixteen fold models, mirror TTA; OOF 0.1046) 0.12864 (`submissions/dinov2x4_16folds_tta.csv`); the mean of six DINOv2 students (rows 21, 30, 31, 32, 34, 36; OOF 0.1042) 0.12837 (`submissions/dinov2x6_24folds_tta.csv`); the mean of eight DINOv2 students, the six plus rows 41 and 42 on rectified pages (OOF 0.1031), 0.12688 (`submissions/dinov2x8_rect_32folds_tta.csv`): the rectified view helps on the test set as in the folds. The mean of nine, adding row 45 (OOF 0.1027), 0.12632 (`submissions/dinov2x9_rect_36folds_tta.csv`). The 50/50 blend of the photograph-view mean (six) and the rectified-view mean (five: rows 41, 42, 45, 48, 50), OOF 0.1024, 0.12544 (`submissions/dinov2_views11_5050_tta.csv`). c9 (6 Dec; TRICKS.md "Combination confirmed": DINOv3 ConvNeXt-T, photo + rectified views, pseudo-labels, page-aware augmentation on the photo view; 18 fold models of the 6-fold split, no TTA; OOF 0.0987 single, 0.0979 seed ensemble) 0.12769 (`submissions/c9_bgaug_6fold.csv`, Kaggle 59452056): better OOF than the views11 blend by 0.0045, worse public score by 0.0023. c9 with the linear map of row C6, 0.12233 (`submissions/c9_linear.csv`, Kaggle 59452382). c12 (row C7, no pseudo-labels; 18 fold models, uncalibrated; OOF 0.0959 single, 0.0939 ensemble) **0.11053** (`submissions/c12_6fold.csv`, Kaggle 59458202), the best so far; c19 (c12's config on the 4-fold split, seeds 42/1/2, 12 fold models; OOF 0.1007 single, 0.0982 ensemble) 0.11222 (`submissions/c19_4fold.csv`, Kaggle 59461302), predicted 0.1187: unpinned models beat the fit again. c12 on every photograph (T52; seeds 7-9, 3 models) 0.11150 (`submissions/c12_all_3seeds.csv`, Kaggle 59461927): +0.0010 vs c12's fold ensemble, no effect shown: 0.0118 better than c9, and 0.0092 better than the OOF fit predicted (0.1197 ± 0.0020). Its test predictions are more spread out (sd 0.2405 vs c9 0.2087) and follow the views11 teacher less (correlation 0.973 vs 0.995): the pseudo-labels pinned c9's test predictions. Every DINOv2 upload since row 21 trained on pseudo-labels (the mean6 teacher; read from the checkpoints' configs), as did c9, so the OOF→public fit mostly describes pinned models. From 6 Dec every upload is a row of `reports/submissions.csv`, its public score predicted from its OOF before the upload (`scripts/public_fit.py`), the actual one after; TRICKS.md "Test transfer" has the analysis.
 
 What the leaderboard checks say: from row 2 to row 21 the out-of-fold RMSE falls by 0.034 and the public one by 0.030, so the cross-validation's gains do transfer. Both have the same extra error on the public test: in quadrature sqrt(0.159^2 - 0.141^2) = sqrt(0.129^2 - 0.107^2) = 0.073, whatever the model. It is not a level shift: the two models' test means differ by 0.025. The worst out-of-fold photographs are mostly clean tables and rotated pages with low usability, where the OCR's reading order broke rather than the photograph.
 
 Lab 5 submission: `submissions/lr1e-3.csv`, public RMSE 0.23777, Kaggle submission 58276384; the four fold checkpoints are in `models/lr1e-3/`.
 
-**Selected submissions:** `submissions/final_pick1_ocr.csv` (c100 + c98, public 0.10042) and
-`submissions/final_iter2_vitstudent.csv` (c103, public 0.09978); checkpoints: see the README.
+**Selected submissions:** `submissions/final_pick1_ocr.csv` (c100 + c98, public 0.10042, private **0.10032**) and
+`submissions/final_iter2_vitstudent.csv` (c103, public 0.09978, private 0.10034); the better of the two counts:
+0.10032, 4th on the course board. Checkpoints: see the README; the analysis: "Private leaderboard" above.
 
 ## Course labs 3-6 on the reference pipeline (merged from `main`)
 

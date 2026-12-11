@@ -11,12 +11,15 @@ photograph is used at prediction time.
 | members | **c100** ConvNeXt-T student (5 seeds) + **c98** ViT-B/16 (5 seeds), 50/50 | **c103** ViT-B/16 student, second iteration (5 seeds) |
 | blend file | `configs/blends/final_pick1_ocr.yaml` | `configs/blends/final_iter2_vitstudent.yaml` |
 | correction | `shift_gap`, fitted on the out-of-fold rows of c83 + c93 | `shift_band`, fitted on the out-of-fold rows of c94 |
-| **public RMSE** | **0.10042** | **0.09978** |
+| **private RMSE** (the final ranking) | **0.10032** | 0.10034 |
+| public RMSE | 0.10042 | 0.09978 |
 | predicted public (`scripts/public_fit.py`) | 0.1019 | 0.1050 |
 | out-of-fold RMSE of the fold stand-in (60 pages, 4 `group_strict` folds) | 0.0868 (test-weighted 0.0944) | 0.0908 (c94 as a proxy; no fold run of a second iteration) |
 | checkpoints | 10, 2.2 GB | 5, 1.7 GB |
 
-The reference scores 0.216 public; the constant 0.280. The private score of each pick is not known at hand-in.
+The better pick counts: **0.10032 private, 4th on the leaderboard** (3rd 0.10016). The reference scores 0.210 private
+(0.216 public), the constant 0.275 (0.280); the signature line is 0.157. Every upload's private score is in
+`reports/submissions.csv`.
 
 **What the members are** (configs in `configs/combo/`, the resolved config of a run in `models/combo/<run>/config.yaml`):
 
@@ -142,6 +145,23 @@ The last day: the teachers c98 + c99 (5 seeds each) labelled the test photograph
 from them; c103 was a second iteration. Every file with a student beat its predicted public score and the teacher pair
 (0.10220). Pick 1 is the most fold-backed student file; pick 2, the second-iteration ViT student, has the best public
 score but no fold run, so the two hedge between the folds and the board.
+
+## What the private leaderboard says
+
+The private pages (two thirds of the test) confirm the big steps and expose the small ones; the full analysis, decision
+by decision, is "Private leaderboard" in EXPERIMENTS.md.
+
+- **Right:** every large step the folds found carried over, often with more gain than on the folds: dropping
+  pseudo-labels that pinned the test predictions (−0.0215 private), the linear calibration (−0.0069), the ConvNeXt + ViT
+  pair over the ViT alone with fold models (−0.0057), pseudo-labels with upsampling (−0.0052). The rejected steps stayed
+  rejected (ConvNeXt pretraining on test pixels +0.0029, plain pseudo-labels +0.0015).
+- **Wrong:** the per-photograph corrections `shift_gap` / `shift_band`, chosen by their out-of-fold gain, are
+  0.0007-0.0010 worse on the private pages than the plain test-weighted maps (`linear_test`, `logit_test`) on the same
+  models; both picks use them. With the final, stronger ViT the folds still preferred the pair, but the ViT alone was
+  0.0006-0.0007 better privately.
+- **Noise:** the last day's five files lie within 0.0013 privately, and pick 1 (0.10032) equals the 10 Dec ViT alone
+  (0.10033). Neither the folds nor the public board ranked them right; our best private file, c101 alone (0.10000,
+  enough for 3rd), lost its place in the picks to its second iteration c103 on a 0.0002 public difference.
 
 ## AI assistance
 

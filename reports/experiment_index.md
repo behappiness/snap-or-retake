@@ -29,15 +29,15 @@ Earlier single-trick screening (T01-T83) is in TRICKS.md; full-size runs before 
 | c6_combo | c6_proxy | + rect view (200 dpi, old corners) + pseudo-labels | CNX-T IN22k | 0.1067 | −0.0081 [−0.0108, −0.0054] | −0.0095 | | kept |
 | c7_rectv4 | c6_combo | rect view from v4 corners at 1448 px | CNX-T IN22k | 0.1021 | −0.0046 [−0.0063, −0.0029] | −0.0046 | | kept |
 | c8_dinov3 | c7_rectv4 | DINOv3 ConvNeXt-T, lr 2e-5 | CNX-T DINOv3 | 0.0998 | −0.0023 [−0.0048, −0.0002] | −0.0026 | | kept |
-| c9_bgaug | c8_dinov3 | + bgaug on the photo view | CNX-T DINOv3 | 0.0987 | −0.0012 [−0.0025, +0.0001] | −0.0009 | 0.12769 | kept |
-| c9 + linear | c9_bgaug | + linear calibration (upload only) | | | | | 0.12233 | test |
+| c9_bgaug | c8_dinov3 | + bgaug on the photo view | CNX-T DINOv3 | 0.0987 | −0.0012 [−0.0025, +0.0001] | −0.0009 | 0.12769 (private 0.12707) | kept |
+| c9 + linear | c9_bgaug | + linear calibration (upload only) | | | | | 0.12233 (private 0.12013) | test |
 | c9_tta_mirror | c9_bgaug | + mirror at test time | | 0.0986 | −0.0000 [−0.0004, +0.0003] | −0.0001 | | no effect |
 | c9_seeds2 | c9_bgaug | c9 on seeds 10 11 12 | | | (no shared seeds) | | | confirmation |
 | c10_rect200 | c8_dinov3 | rect view at 200 dpi (2339 px) | | 0.1001 | +0.0002 [−0.0003, +0.0008] | +0.0000 | | dropped |
 | c11_bgaug_rect200 | c9_bgaug | c9 + c10 (seed 7 only) | | 0.0991 | −0.0001 [−0.0014, +0.0012] | −0.0001 | | dropped |
-| c12 (c12_nopseudo_ck) | c9_bgaug | without pseudo-labels | CNX-T DINOv3 | 0.0959 | −0.0028 [−0.0057, +0.0001] | −0.0012 | **0.11053** | kept |
+| c12 (c12_nopseudo_ck) | c9_bgaug | without pseudo-labels | CNX-T DINOv3 | 0.0959 | −0.0028 [−0.0057, +0.0001] | −0.0012 | **0.11053** (private 0.10555) | kept |
 | c12_tta_flips4 | c12 | + TTA flips4 | | 0.0942 | −0.0017 [−0.0031, −0.0003] | −0.0018 | | kept |
-| c12_all | c12 | trained on every photograph, seeds 7 8 9 (no OOF) | | | | | 0.11150 | test |
+| c12_all | c12 | trained on every photograph, seeds 7 8 9 (no OOF) | | | | | 0.11150 (private 0.10643) | test |
 
 ## 4-fold era (4 strict-group folds, seeds 42 1 2): the current split
 
@@ -46,11 +46,11 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 
 | run | built on | change | backbone | single | diff vs parent [95%] | calibrated diff | public | verdict |
 |---|---|---|---|---|---|---|---|---|
-| c19 | c9_4fold | base of the 4-fold era | CNX-T DINOv3 | 0.1007 | | | 0.11222 | base |
+| c19 | c9_4fold | base of the 4-fold era | CNX-T DINOv3 | 0.1007 | | | 0.11222 (private 0.10581) | base |
 | c19_tta_flips4 | c19 | + TTA flips4 | | 0.0987 | −0.0020 [−0.0039, −0.0000] | −0.0021 | | kept |
 | c13_cnx_small | c19 | ConvNeXt-S (seed 42) | CNX-S DINOv3 | 0.1011 | +0.0036 [−0.0003, +0.0071] | +0.0028 | | dropped |
 | c14 | c19 | ViT-B/16, lr 5e-5, layer decay 0.75 | ViT-B DINOv3 | 0.0990 | −0.0017 [−0.0067, +0.0033] | **−0.0049** | | kept |
-| c14_tta_flips4 | c19_tta_flips4 | c14 + TTA flips4 | ViT-B DINOv3 | 0.0965 | −0.0022 [−0.0063, +0.0018] | **−0.0049** | 0.10915 | base (ViT) |
+| c14_tta_flips4 | c19_tta_flips4 | c14 + TTA flips4 | ViT-B DINOv3 | 0.0965 | −0.0022 [−0.0063, +0.0018] | **−0.0049** | 0.10915 (private 0.10911) | base (ViT) |
 | c15_pseudocal | c9_4fold | calibrated pseudo-labels | | | | | | parked (audit) |
 | c16_swa | c19 | SWA, epochs 9-12 | | 0.1034 | +0.0026 [+0.0014, +0.0040] | +0.0037 | | worse |
 | c17_layerdecay | c19 | layer decay 0.85 (seed 42) | | 0.1105 | +0.0130 [+0.0083, +0.0173] | +0.0122 | | rejected |
@@ -67,15 +67,15 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | h2_lr4e5 | c19 | lr 4e-5 | | 0.1037 | +0.0030 [+0.0014, +0.0049] | +0.0025 | | worse |
 | h3_ep18 | c19 | 18 epochs | | 0.1000 | −0.0007 [−0.0029, +0.0014] | −0.0008 | | kept |
 | h4_dp02 | c19 | drop-path 0.2 (seed 42) | | 0.1046 | +0.0071 [+0.0032, +0.0115] | +0.0042 | | worse |
-| c28_vitb_all | c14_tta_flips4 | c14 + masks v5 + p05 + train flips + TTA flips4 | ViT-B DINOv3 | 0.0969 | +0.0004 [−0.0018, +0.0027] | −0.0001 | 0.11082 | no effect |
+| c28_vitb_all | c14_tta_flips4 | c14 + masks v5 + p05 + train flips + TTA flips4 | ViT-B DINOv3 | 0.0969 | +0.0004 [−0.0018, +0.0027] | −0.0001 | 0.11082 (private 0.11081) | no effect |
 | c29_cnx_all | c19_tta_flips4 | c19 + masks v5 + p05 + train flips + TTA flips4 | CNX-T DINOv3 | 0.0980 | −0.0008 [−0.0024, +0.0009] | −0.0001 | | kept |
 | c29_oofeval | c29 | c29's weights scored on the oof views | | 0.0981 | +0.0001 [−0.0002, +0.0004] | −0.0000 | | reference for c30 |
 | c29_tta_cross | c29 | TTA: each view flipped on its own (16 pairs) | | 0.0980 | −0.0000 [−0.0000, +0.0000] | +0.0000 | | no effect |
 | c31_tta_cross | c31 | the same on c31 (views trained with shared flips) | | 0.0987 | +0.0000 [−0.0000, +0.0000] | +0.0000 | | no effect: under a linear head the views' contributions add, so crossing their flips changes nothing |
 | c30_cnx_oofviews | c29_oofeval | c29 trained on the oof views | | 0.0976 | −0.0005 [−0.0015, +0.0004] | −0.0011 [−0.0022, −0.0000] | | kept |
 | c31_cnx_matched | c29 | views share their flips in training | | 0.0987 | +0.0007 [−0.0004, +0.0021] | +0.0011 | | dropped |
-| **c32_cnx_all2** | c29 | + 18 epochs + rect view 1086 x 768 | CNX-T DINOv3 | **0.0939** | **−0.0041 [−0.0062, −0.0019]** | **−0.0050** | 0.11097 | **best single** |
-| **c33_vitb_all2** | c28 | + 18 epochs + rect view 1088 x 768 | ViT-B DINOv3 | **0.0923** | **−0.0047 [−0.0073, −0.0025]** | −0.0044 | 0.10963 | **best single** (ens 0.0914; vs c32 −0.0017 [−0.0057, +0.0023]) |
+| **c32_cnx_all2** | c29 | + 18 epochs + rect view 1086 x 768 | CNX-T DINOv3 | **0.0939** | **−0.0041 [−0.0062, −0.0019]** | **−0.0050** | 0.11097 (private 0.10719) | **best single** |
+| **c33_vitb_all2** | c28 | + 18 epochs + rect view 1088 x 768 | ViT-B DINOv3 | **0.0923** | **−0.0047 [−0.0073, −0.0025]** | −0.0044 | 0.10963 (private 0.10901) | **best single** (ens 0.0914; vs c32 −0.0017 [−0.0057, +0.0023]) |
 | c32_oofeval | c32 | c32's weights scored on the oof views | | 0.0942 | +0.0003 [−0.0001, +0.0008] | +0.0002 | | reference for c34 |
 | c34_cnx_all3 | c32_oofeval | c32 trained on the oof views | CNX-T DINOv3 | 0.0947 | +0.0005 [−0.0004, +0.0014] | +0.0003 | | no effect (oof views: c30 −0.0005, c34 +0.0005) |
 | c35_cnx_photo1024 | c32 | photo view 1024 x 1024 | CNX-T DINOv3 | 0.0967 | +0.0028 [+0.0019, +0.0038] | +0.0039 | | worse |
@@ -123,11 +123,11 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c78_cnx_pseudo | c70 | + pseudo-labels from the c70 + c72 blend, shift_gap-corrected, per-fold teachers (the c37 recipe on v8), seed 42 | CNX-T DINOv3 | 0.0907 | −0.0041 [−0.0061, −0.0019] | −0.0043 [−0.0070, −0.0015] | −0.0058 [−0.0083, −0.0034] | better on every fold (−0.0015 / −0.0013 / −0.0085 / −0.0034); in the pair with c72 (like for like, c70 seed 42): −0.0006 [−0.0017, +0.0005], weighted −0.0010 [−0.0024, +0.0004] (shift_gap); error corr with c72 0.806 → 0.878 (it learns the ViT); three members (c70 + c78 + c72): −0.0004 at best: no pair gain shown, as c37 |
 | c83_cnx_pseudo_up | c78 | + the pseudo-labelled test photographs balanced by their labels (the c60 rule: bins below the largest lifted by ratio 0.25), seed 42 (rented L) | CNX-T DINOv3 | 0.0891 | −0.0016 [−0.0023, −0.0008] | −0.0014 [−0.0022, −0.0006] | −0.0019 [−0.0027, −0.0011] | better on every fold (−0.0030 / −0.0008 / −0.0016 / −0.0009), as c60 on c37 (−0.0014); vs c70 −0.0057; in the pair with c72 (shift_band, like for like): −0.0013 [−0.0025, −0.0001], weighted −0.0015 [−0.0031, +0.0001] (c78: −0.0005): the first ConvNeXt pseudo-label pair gain outside the noise; error corr with c72 0.884 |
 | c79_vitb_selfpseudo | c72 | + its own pseudo-labels (c72 fold models, shift_band; the c59 recipe on v8 and pv1), seed 42 | ViT-B DINOv3 | 0.0922 | +0.0008 [−0.0004, +0.0021] | +0.0001 | +0.0011 [−0.0001, +0.0022] | no gain on the pretrained ViT (folds +0.0005 / −0.0007 / +0.0025 / +0.0005), unlike c59 on c33: hypothesis, the pv1 pretraining already adapted it to the test photographs |
-| c103_vitb_iter2_student | c101 | the second pseudo-label iteration: c101 taught by the first-iteration student pair c100 + c101 (shift_gap, `data/work/pseudo/iter2_gap`: corr 0.9994 with the iteration-1 labels, typical change 0.010), all data, seeds 42 1 2 3 on rented 4090s, 4 on a 3090 | ViT-B DINOv3 | – | no fold run | – | alone **0.09978** (predicted 0.1050; c101 0.09999) | final pick 2 (user): equal to c101 within the board's noise |
+| c103_vitb_iter2_student | c101 | the second pseudo-label iteration: c101 taught by the first-iteration student pair c100 + c101 (shift_gap, `data/work/pseudo/iter2_gap`: corr 0.9994 with the iteration-1 labels, typical change 0.010), all data, seeds 42 1 2 3 on rented 4090s, 4 on a 3090 | ViT-B DINOv3 | – | no fold run | – | alone **0.09978** (predicted 0.1050; c101 0.09999); private 0.10034 (c101 0.10000) | final pick 2 (user): equal to c101 within the board's noise |
 | c102_cnx_iter2_student | c100 | the second iteration for the ConvNeXt (same labels as c103) | CNX-T DINOv3 | – | no fold run | – | – | parked (11 Dec 18:08, user): not submitted |
-| c101_vitb_ocr_student | c98 | + pseudo-labels from the OCR teacher pair c99 + c98 (shift_gap, `final_ocr_gap`: corr 0.9995 with the c87 + c88 labels, typical change 0.008) + the c83 upsampling; all data, 5 seeds (rented 4090s) | ViT-B DINOv3 | – | no fold run (stand-in c94) | – | alone **0.09999** (predicted 0.1053); with c100 **0.10016** (0.1031) | final pick 2 candidates |
-| c100_cnx_final_ocr_student | c99 | the c91 recipe with OCR: pseudo-labels from c99 + c98 (shift_gap), upsampled; all data, 5 seeds (4 on the 3090s, 1 rented) | CNX-T DINOv3 | – | no fold run (stand-in c83) | – | with c98 **0.10042** (predicted 0.1019) | final pick 1 (selected) |
-| c99_cnx_final_ocr | c88 | + the OCR auxiliary targets (0.01; config identical to c92); all data, 5 seeds (3 on a 3090, 2 rented) | CNX-T DINOv3 | – | fold version c92 | – | with c98 **0.10220** (predicted 0.1024) | the OCR teacher half |
+| c101_vitb_ocr_student | c98 | + pseudo-labels from the OCR teacher pair c99 + c98 (shift_gap, `final_ocr_gap`: corr 0.9995 with the c87 + c88 labels, typical change 0.008) + the c83 upsampling; all data, 5 seeds (rented 4090s) | ViT-B DINOv3 | – | no fold run (stand-in c94) | – | alone **0.09999** (predicted 0.1053; private 0.10000); with c100 **0.10016** (0.1031; private 0.10069) | final pick 2 candidates |
+| c100_cnx_final_ocr_student | c99 | the c91 recipe with OCR: pseudo-labels from c99 + c98 (shift_gap), upsampled; all data, 5 seeds (4 on the 3090s, 1 rented) | CNX-T DINOv3 | – | no fold run (stand-in c83) | – | with c98 **0.10042** (predicted 0.1019; private 0.10032) | final pick 1 (selected) |
+| c99_cnx_final_ocr | c88 | + the OCR auxiliary targets (0.01; config identical to c92); all data, 5 seeds (3 on a 3090, 2 rented) | CNX-T DINOv3 | – | fold version c92 | – | with c98 **0.10220** (predicted 0.1024; private 0.10132) | the OCR teacher half |
 | c98_vitb_pv1b_ocr | c97 | + the OCR auxiliary targets (0.01); all data, 5 seeds (1 on a 3090, 4 rented) | ViT-B DINOv3 | – | no pv1b + OCR fold run (stand-in c93) | – | see c99, c100 | OCR on both (user, 11 Dec 12:40) |
 | c97_vitb_pv1b | c72 | the ViT pretraining redone on the v8b views (`pv1b_vit`: loss 0.1618 vs pv1 0.1624 after 6 epochs), seed 42 | ViT-B DINOv3 | 0.0905 | −0.0009 [−0.0017, −0.0001]; weighted −0.0011 [−0.0020, −0.0003] | −0.0008 [−0.0016, +0.0000] | – | adopted: the base ViT (fold 0 −0.0004, the gain spread over the folds) |
 | c96_cnx_vitpseudo_up | c83 | c83 taught by the ViT alone (`c72self_band`) instead of the pair, seed 42 on the RTX 3060 (c83: a 4090) | CNX-T DINOv3 | 0.0887 | −0.0004 [−0.0023, +0.0017]; weighted −0.0016 [−0.0039, +0.0008] | −0.0010 [−0.0033, +0.0014] | – | no: alone no effect shown, and in the pair with c97 worse (0.0878 vs c83 + c97 0.0870): its errors follow the ViT's (corr 0.919 vs 0.880) |
@@ -154,15 +154,15 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 
 ## Blends (uploads)
 
-| blend | members | OOF ens | public |
-|---|---|---|---|
-| c32 + c14 flips4, 50/50 | c32, c14_tta_flips4 | 0.0895 | 0.10752 |
-| c32 + c14 flips4, 50/50, nested linear calibration | c32, c14_tta_flips4 | 0.0904 | 0.10652 |
-| c32 + c33, 50/50, nested linear calibration (8 Dec) | c32, c33 fold models | 0.0882 (calibrated) | 0.10671 (predicted 0.1058) |
-| c33 alone (8 Dec) | c33 fold models | 0.0914 | 0.10963 (predicted 0.1093) |
-| c32 + c33 all-data, 50/50, linear calibration from the fold versions (8 Dec) | c32_all, c33_all | 0.0882 (fold stand-in) | **0.10465** (predicted 0.1059) |
-| c32 + c33 all-data, calibration weighted to the test labels' spread (T84, 8 Dec) | c32_all, c33_all | 0.0888 | **0.10370** (predicted 0.1055; best so far) |
-| c32 + c33, each half all-data, half fold models (8 Dec) | c32_all + c32, c33_all + c33 | 0.0882 (fold stand-in) | 0.10553 (predicted 0.1058): fold models dilute |
+| blend | members | OOF ens | public | private |
+|---|---|---|---|---|
+| c32 + c14 flips4, 50/50 | c32, c14_tta_flips4 | 0.0895 | 0.10752 | 0.10491 |
+| c32 + c14 flips4, 50/50, nested linear calibration | c32, c14_tta_flips4 | 0.0904 | 0.10652 | 0.10364 |
+| c32 + c33, 50/50, nested linear calibration (8 Dec) | c32, c33 fold models | 0.0882 (calibrated) | 0.10671 (predicted 0.1058) | 0.10336 |
+| c33 alone (8 Dec) | c33 fold models | 0.0914 | 0.10963 (predicted 0.1093) | 0.10901 |
+| c32 + c33 all-data, 50/50, linear calibration from the fold versions (8 Dec) | c32_all, c33_all | 0.0882 (fold stand-in) | **0.10465** (predicted 0.1059) | 0.10265 |
+| c32 + c33 all-data, calibration weighted to the test labels' spread (T84, 8 Dec) | c32_all, c33_all | 0.0888 | **0.10370** (predicted 0.1055; best so far) | 0.10108 |
+| c32 + c33, each half all-data, half fold models (8 Dec) | c32_all + c32, c33_all + c33 | 0.0882 (fold stand-in) | 0.10553 (predicted 0.1058): fold models dilute | 0.10286 |
 
 Single uploads with their public score are in the tables above; every upload, its hypothesis and its predicted score
 are rows of `reports/submissions.csv`.
