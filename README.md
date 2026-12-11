@@ -43,7 +43,7 @@ the reference view, every checkpoint with its test-time flips, the seed average 
 git clone https://github.com/behappiness/snap-or-retake.git && cd snap-or-retake
 
 # 2. checkpoints and data (release v1.0, 4 GB), unpacked in the repository root
-for f in snap_or_retake_handin.tar.zst.part0 snap_or_retake_handin.tar.zst.part1 snap_or_retake_handin.tar.zst.part2 SHA256SUMS; do
+for f in snap_or_retake_handin.tar.zst.part0 snap_or_retake_handin.tar.zst.part1 SHA256SUMS; do
   curl -LO https://github.com/behappiness/snap-or-retake/releases/download/v1.0/$f
 done
 sha256sum -c SHA256SUMS
@@ -153,13 +153,13 @@ two final submissions.
 ## Checkpoints and data
 
 Everything the pipeline needs that is not code is in one archive, `snap_or_retake_handin.tar` (4.31 GB, SHA-256
-`2ba6d5d6a4f54972cb7775a99bbaa1841498e67974fab591e062253b10d84e2f`), published zstd-compressed in three parts
-(GitHub allows 2 GB per file) on the release **[v1.0](https://github.com/behappiness/snap-or-retake/releases/tag/v1.0)**.
+`2ba6d5d6a4f54972cb7775a99bbaa1841498e67974fab591e062253b10d84e2f`), published zstd-compressed in two parts
+(GitHub allows 2 GiB per file) on the release **[v1.0](https://github.com/behappiness/snap-or-retake/releases/tag/v1.0)**.
 Download and unpack at the repository root:
 
 ```bash
-gh release download v1.0 --repo behappiness/snap-or-retake        # or the three parts and SHA256SUMS from the page
-sha256sum -c SHA256SUMS                                            # the three parts
+gh release download v1.0 --repo behappiness/snap-or-retake        # or the two parts and SHA256SUMS from the page
+sha256sum -c SHA256SUMS                                            # the two parts
 cat snap_or_retake_handin.tar.zst.part* | zstd -d | tar x          # models/ and data/work/ appear in place
 ```
 
