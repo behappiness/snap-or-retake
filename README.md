@@ -1,3 +1,111 @@
+# Snap or Retake: our solution
+
+How usable is a phone photograph of a document page for OCR? Two image models answer from the pixels alone:
+one photograph in, one number (the predicted `usability = 1 - CER`) out. No OCR engine, text detector or other test
+photograph is used at prediction time.
+
+## The two selected submissions
+
+| | **Pick 1: `final_pick1_ocr`** | **Pick 2: `final_iter2_vitstudent`** |
+|---|---|---|
+| members | **c100** ConvNeXt-T student (5 seeds) + **c98** ViT-B/16 (5 seeds), 50/50 | **c103** ViT-B/16 student, second iteration (5 seeds) |
+| blend file | `configs/blends/final_pick1_ocr.yaml` | `configs/blends/final_iter2_vitstudent.yaml` |
+| correction | `shift_gap`, fitted on the out-of-fold rows of c83 + c93 | `shift_band`, fitted on the out-of-fold rows of c94 |
+| **public RMSE** | **0.10042** | **0.09978** |
+| predicted public (`scripts/public_fit.py`) | 0.1019 | 0.1050 |
+| out-of-fold RMSE of the fold stand-in (60 pages, 4 `group_strict` folds) | 0.0868 (test-weighted 0.0944) | 0.0908 (c94 as a proxy; no fold run of a second iteration) |
+| checkpoints | 10, 2.2 GB | 5, 1.7 GB |
+
+The reference scores 0.216 public; the constant 0.280. The private score of each pick is not known at hand-in.
+
+**What the members are** (configs in `configs/combo/`, the resolved config of a run in `models/combo/<run>/config.yaml`):
+
+- **c98** (`c98_vitb_pv1b_ocr.yaml`): DINOv3 ViT-B/16 (`vit_base_patch16_dinov3.lvd1689m`, DINOv3 licence), started
+  from `pv1b`, a masked-feature pretraining of the backbone on the training and test pixels of our rectified views
+  (`configs/pretrain/pv1b_vit.yaml`, unsupervised); auxiliary targets from training-time OCR of the training photographs
+  (weight 0.01); trained on all 1841 training photographs, 18 epochs, lr 5e-5.
+- **c100** (`c100_cnx_final_ocr_student.yaml`): DINOv3 ConvNeXt-T (`convnext_tiny.dinov3_lvd1689m`), the same OCR
+  auxiliary targets, trained on all training photographs plus the 1628 test photographs with pseudo-labels from the
+  teacher pair c99 + c98 (`data/work/pseudo/final_ocr_gap`), the rare low labels upsampled; 18 epochs, lr 2e-5.
+- **c103** (`c103_vitb_iter2_student.yaml`): c98's recipe as a student taught by the first-iteration student pair
+  c100 + c101 (`data/work/pseudo/iter2_gap`).
+- Every model sees two grey views of the photograph: the whole photograph (long side 1024 px, input 768) and the page
+  rectified to A4 from a SAM 2.1 mask (1448 px, input 1088 x 768); test-time flips (mirror, vertical, 180 degrees).
+
+## Photograph in, number out
+
+One command runs the whole pipeline of a pick for one or more photographs: the SAM 2.1 page mask, the rectified view,
+the reference view, every checkpoint with its test-time flips, the seed average and the pick's correction
+(`scripts/predict_photo.py`):
+
+```bash
+docker compose build                       # once: the image dl2026-student (requirements.txt)
+docker run --rm --gpus all -v "$PWD:/workspace" -w /workspace \
+  -e HF_HOME=/workspace/.cache/huggingface dl2026-student:latest \
+  python scripts/predict_photo.py my_photo.jpg another.jpg --pick pick1 --out predictions.csv
+```
+
+It prints one usability per photograph and writes `image_id,usability` to `--out`. `--pick pick2` runs the second
+pick, and `--keep <new folder>` keeps the mask and the views to look at. It needs the checkpoints below in
+`models/combo/` and `data/work/sam_ranker_s21g3.pkl` (the mask ranker); SAM 2.1 large is downloaded from Hugging Face
+on the first run. Checked on three test photographs: it reproduces the submitted values of both picks exactly.
+
+To predict the whole test set and write a submission instead: `bash logs/all_data.sh <config> models/combo/<run> <seeds>`
+writes `data/work/allpreds/<run>.csv` (training any seed that is missing), then
+`python scripts/blend.py configs/blends/final_pick1_ocr.yaml --out submissions/final_pick1_ocr.csv`.
+
+## How we got there
+
+The full log is `EXPERIMENTS.md` (every step, its fold result and its public score) with the run index
+`reports/experiment_index.md`; the tricks and their verdicts are in `TRICKS.md`. Decisions were made on the out-of-fold
+RMSE of four `group_strict` folds with a page bootstrap (`scripts/compare.py`), never on the public board (about 16
+pages). In order of their weight:
+
+1. **A pretrained backbone and resolution** (course labs): from the reference's 0.194 out-of-fold to about 0.11 with
+   DINOv2/ConvNeXt at 768 px.
+2. **The rectified page as a second view**: the page found by SAM (a generic segmenter, a learned ranker picks the
+   candidate), warped to A4, so the model sees the text at a fixed scale; final page data v8b.
+3. **Commercially licensed DINOv3 backbones**, a ViT-B and a ConvNeXt-T, blended 50/50: the pair beats the ViT alone
+   (-0.0025 [-0.0048, -0.0005]); a per-photograph correction (`shift_gap`) uses the two models' disagreement.
+4. **Training on every photograph** for the final models (better on the board than fold models).
+5. **Pseudo-labels on the test photographs** from the teacher pair, with the rare low labels upsampled: -0.0016 on the
+   folds for the ConvNeXt (c83), -0.0045 on the board.
+6. **pv1b**, the ViT's self-supervised pretraining on our views: -0.0009 [-0.0017, -0.0001].
+7. **OCR auxiliary targets** (Tesseract on the training photographs only, at training time): -0.0006 on the ViT and
+   -0.0018 on the ConvNeXt; leans, adopted for the final chain.
+
+The last day: the teachers c98 + c99 (5 seeds each) labelled the test photographs; the students c100 and c101 learned
+from them; c103 was a second iteration. Every file with a student beat its predicted public score and the teacher pair
+(0.10220). Pick 1 is the most fold-backed student file; pick 2, the second-iteration ViT student, has the best public
+score but no fold run, so the two hedge between the folds and the board.
+
+## Checkpoints
+
+Download link: **to be added** (the 15 checkpoints of the two picks, 3.97 GB). Put them at the paths below.
+
+| file | size | SHA-256 |
+|---|---|---|
+| `models/combo/c100_all/convnext_tiny_768_foldall_seed1.pt` | 111 MB | `8d02a988d420366f9cca7eceed45d70e1be6d88f7a7f7f7cad12c8d24c5e4eb6` |
+| `models/combo/c100_all/convnext_tiny_768_foldall_seed2.pt` | 111 MB | `d11b30c685ab204ddd4801f1e75fe81a127983f1191db1693042c32bc611ff9e` |
+| `models/combo/c100_all/convnext_tiny_768_foldall_seed3.pt` | 111 MB | `9c6c7edbd924f5c417a1d494eb723fc30aa5789eab770c61b90a150e49816fca` |
+| `models/combo/c100_all/convnext_tiny_768_foldall_seed4.pt` | 111 MB | `1654cfe0eae75c71c4fac29813e1ccf620faf7f673270da52f02222076410a84` |
+| `models/combo/c100_all/convnext_tiny_768_foldall_seed42.pt` | 111 MB | `c2a6d8d9ed093eaa7257d462b15c00ee43982eef043d0f5d898b55b2f5bc0dfe` |
+| `models/combo/c98_all/vit_base_patch16_dinov3_768_foldall_seed1.pt` | 341 MB | `467c46f2348b8a092ec4355f259fae3b84e0644ce8b6960a8b64ceaa2b064f23` |
+| `models/combo/c98_all/vit_base_patch16_dinov3_768_foldall_seed2.pt` | 341 MB | `415bf45d1ed8fc23d6c5ea4d9f430876a47dd67ae4b1314b084b6c9f4e5dafac` |
+| `models/combo/c98_all/vit_base_patch16_dinov3_768_foldall_seed3.pt` | 341 MB | `0111678fe37f3599feaf600526daf1c069a63654a51d69cfbdb618e6789feb6d` |
+| `models/combo/c98_all/vit_base_patch16_dinov3_768_foldall_seed4.pt` | 341 MB | `6294467e8e4020210f14ce6413e498bb846aa1b038a38451e91ae93794dd007a` |
+| `models/combo/c98_all/vit_base_patch16_dinov3_768_foldall_seed42.pt` | 341 MB | `f0eaf8612584e48b1f4a87d552eafaa20de3d1f3782285b4767308833ac0b10f` |
+| `models/combo/c103_all/vit_base_patch16_dinov3_768_foldall_seed1.pt` | 341 MB | `b64a79e9e8cafb0fd98dee34793c47dd105b1e362aa60ac81910e75d49b7106a` |
+| `models/combo/c103_all/vit_base_patch16_dinov3_768_foldall_seed2.pt` | 341 MB | `2b1a5421a59203406aeafac55065b6733b245df50a7f8bd1031b1587820083cf` |
+| `models/combo/c103_all/vit_base_patch16_dinov3_768_foldall_seed3.pt` | 341 MB | `df51ab30d70fe1de9db115570448bace6340e0d7d62c7130ac776608f83aa302` |
+| `models/combo/c103_all/vit_base_patch16_dinov3_768_foldall_seed4.pt` | 341 MB | `c52787fd0e0696add01700d1ea8cc05b0d0885ca89e5d1bd83608ce6a11e342a` |
+| `models/combo/c103_all/vit_base_patch16_dinov3_768_foldall_seed42.pt` | 341 MB | `62877361ef68c6d87b8fe918692624ef5fc61e139876099fbea66026451c273a` |
+| `models/pretrain/pv1b_vit/backbone.pt` | 341 MB | `fe97580fb426e825f15ce77265002cc2e2a55e50b29f8e904dc9cd80e36a2376` |
+
+The last row is the pv1b backbone the ViT runs start from (needed only to retrain them).
+
+---
+
 # The reference solution
 
 This is the model behind the **Reference solution** line on the leaderboard of
