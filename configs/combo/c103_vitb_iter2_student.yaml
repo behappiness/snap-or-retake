@@ -1,0 +1,5 @@
+# c103 = c101 (ViT-B OCR student, pv1b, v8b, upsampled) taught by the first-iteration student pair c100 + c101
+# (shift_gap, data/work/pseudo/iter2_gap): the second pseudo-label iteration for the ViT (user, 11 Dec 18:00; c101 alone
+# public 0.09999). No fold check: the board is its only test.
+base: c101_vitb_ocr_student.yaml
+train: {pseudo: {dir: data/work/pseudo/iter2_gap}}

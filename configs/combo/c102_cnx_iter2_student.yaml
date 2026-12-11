@@ -1,0 +1,5 @@
+# c102 = c100 (ConvNeXt OCR student, v8b, upsampled) taught by the first-iteration student pair c100 + c101 (shift_gap,
+# configs/blends/final_pick2_studentpair.yaml -> data/work/pseudo/iter2_gap): the second pseudo-label iteration (user,
+# 11 Dec 18:00). No fold check: the board is its only test (c58 self-training was +0.0022 on the folds).
+base: c100_cnx_final_ocr_student.yaml
+train: {pseudo: {dir: data/work/pseudo/iter2_gap}}
