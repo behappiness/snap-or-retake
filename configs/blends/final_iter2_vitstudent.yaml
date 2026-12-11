@@ -1,0 +1,7 @@
+# 11 Dec: the second pseudo-label iteration's ViT student alone: c103 (5 seeds; taught by c100 + c101), shift_band fitted
+# on its nearest fold version c94 (as final_pick2_vitstudent for c101, public 0.09999).
+groups: {vit: [models/combo/c94_vitb_pairpseudo_up]}
+method: fixed
+weights: {vit: 1.0}
+calibrate: shift_band
+test_from: {vit: data/work/allpreds/c103_all.csv}
