@@ -30,7 +30,7 @@ The reference scores 0.216 public; the constant 0.280. The private score of each
 - **c103** (`c103_vitb_iter2_student.yaml`): c98's recipe as a student taught by the first-iteration student pair
   c100 + c101 (`data/work/pseudo/iter2_gap`).
 - Every model sees two grey views of the photograph: the whole photograph (long side 1024 px, input 768) and the page
-  rectified to A4 from a SAM 2.1 mask (1448 px, input 1088 x 768); test-time flips (mirror, vertical, 180 degrees).
+  rectified to A4 from a SAM 2.1 mask (1448 px; input 1088 x 768 for the ViT, 1086 x 768 for the ConvNeXt); test-time flips (mirror, vertical, 180 degrees).
 
 ## Photograph in, number out
 
@@ -50,7 +50,7 @@ pick, and `--keep <new folder>` keeps the mask and the views to look at. It need
 `models/combo/` and `data/work/sam_ranker_s21g3.pkl` (the mask ranker); SAM 2.1 large is downloaded from Hugging Face
 on the first run. Checked on three test photographs: it reproduces the submitted values of both picks exactly.
 
-To predict the whole test set and write a submission instead: `bash logs/all_data.sh <config> models/combo/<run> <seeds>`
+To predict the whole test set and write a submission instead: `bash scripts/all_data.sh <config> models/combo/<run> <seeds>`
 writes `data/work/allpreds/<run>.csv` (training any seed that is missing), then
 `python scripts/blend.py configs/blends/final_pick1_ocr.yaml --out submissions/final_pick1_ocr.csv`.
 
@@ -61,13 +61,16 @@ The full log is `EXPERIMENTS.md` (every step, its fold result and its public sco
 RMSE of four `group_strict` folds with a page bootstrap (`scripts/compare.py`), never on the public board (about 16
 pages). In order of their weight:
 
-1. **A pretrained backbone and resolution** (course labs): from the reference's 0.194 out-of-fold to about 0.11 with
-   DINOv2/ConvNeXt at 768 px.
+1. **A pretrained backbone and resolution** (course labs, EXPERIMENTS.md rows 0c-30): out-of-fold 0.1936 for the
+   reference rerun, 0.1184 for an ImageNet-22k ConvNeXt-T at 768 px (row 6), 0.1063 for DINOv2 ViT-B with layer decay
+   (row 30).
 2. **The rectified page as a second view**: the page found by SAM (a generic segmenter, a learned ranker picks the
    candidate), warped to A4, so the model sees the text at a fixed scale; final page data v8b.
-3. **Commercially licensed DINOv3 backbones**, a ViT-B and a ConvNeXt-T, blended 50/50: the pair beats the ViT alone
-   (-0.0025 [-0.0048, -0.0005]); a per-photograph correction (`shift_gap`) uses the two models' disagreement.
-4. **Training on every photograph** for the final models (better on the board than fold models).
+3. **Commercially licensed DINOv3 backbones**, a ViT-B and a ConvNeXt-T, blended 50/50: the pair c32 + c33 scores 0.0877
+   out-of-fold against 0.0914 for the ViT alone (seed ensembles, 8 Dec); a per-photograph correction (`shift_gap`)
+   uses the two models' disagreement (row 76).
+4. **Training on every photograph** for the final models: the c32 + c33 pair scored 0.10465 on the board against
+   0.10671 for its fold models (8 Dec).
 5. **Pseudo-labels on the test photographs** from the teacher pair, with the rare low labels upsampled: -0.0016 on the
    folds for the ConvNeXt (c83), -0.0045 on the board.
 6. **pv1b**, the ViT's self-supervised pretraining on our views: -0.0009 [-0.0017, -0.0001].
