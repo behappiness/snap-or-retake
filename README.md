@@ -36,21 +36,39 @@ The reference scores 0.216 public; the constant 0.280. The private score of each
 
 One command runs the whole pipeline of a pick for one or more photographs: the SAM 2.1 page mask, the rectified view,
 the reference view, every checkpoint with its test-time flips, the seed average and the pick's correction
-(`scripts/predict_photo.py`):
+(`scripts/predict_photo.py`). Quick start, on a Linux machine with an NVIDIA GPU, Docker and `zstd`:
 
 ```bash
-docker compose build                       # once: the image dl2026-student (requirements.txt)
+# 1. the code
+git clone https://github.com/behappiness/snap-or-retake.git && cd snap-or-retake
+
+# 2. checkpoints and data (release v1.0, 4 GB), unpacked in the repository root
+for f in snap_or_retake_handin.tar.zst.part0 snap_or_retake_handin.tar.zst.part1 snap_or_retake_handin.tar.zst.part2 SHA256SUMS; do
+  curl -LO https://github.com/behappiness/snap-or-retake/releases/download/v1.0/$f
+done
+sha256sum -c SHA256SUMS
+cat snap_or_retake_handin.tar.zst.part* | zstd -d | tar x     # creates models/combo/... and data/work/...
+rm snap_or_retake_handin.tar.zst.part* SHA256SUMS
+
+# 3. the competition data (Kaggle: snap-or-retake) in data/raw/: train.csv, sample_submission.csv, train/, test/
+
+# 4. the image (once), then any photographs in, one number each out
+docker compose build
 docker run --rm --gpus all -v "$PWD:/workspace" -w /workspace \
   -e HF_HOME=/workspace/.cache/huggingface dl2026-student:latest \
-  python scripts/predict_photo.py my_photo.jpg another.jpg --pick pick1 --out predictions.csv
+  python scripts/predict_photo.py my_photo.jpg another.png --pick pick1 --out predictions.csv
 ```
 
-It prints one usability per photograph and writes `image_id,usability` to `--out`. `--pick pick2` runs the second
-pick, and `--keep <new folder>` keeps the mask and the views to look at. Any JPEG or PNG works, under any file name.
-Before the first run, extract the hand-in bundle at the repository root (section *Checkpoints and data* below) and put
-the competition data in `data/raw/` (`train.csv`, `sample_submission.csv`, `train/`, `test/`); SAM 2.1 large is
-downloaded from Hugging Face on the first run. Checked in a fresh clone with only the bundle: it reproduces the
-submitted values of both picks exactly on three test photographs.
+After step 2 the repository holds `models/combo/c100_all/`, `c98_all/`, `c103_all/` (the checkpoints),
+`models/combo/c83_cnx_pseudo_up/`, `c92_cnx_ocraux/`, `c93_vitb_ocraux/`, `c94_vitb_pairpseudo_up/` (out-of-fold
+predictions for the corrections), `models/pretrain/pv1b_vit/` and `data/work/` (mask ranker, hand marks, OCR
+features, pseudo-labels): exactly the paths the configs name, so nothing needs moving.
+
+`predict_photo.py` prints one usability per photograph and writes `image_id,usability` to `--out`. `--pick pick2`
+runs the second pick, and `--keep <new folder>` keeps the mask and the views to look at. Any JPEG or PNG works, under
+any file name; SAM 2.1 large is downloaded from Hugging Face on the first run. The competition data is needed for the
+corrections (they read `data/raw/train.csv`), not the photographs. Checked in a fresh clone with only the archive:
+it reproduces the submitted values of both picks exactly on three test photographs.
 
 To predict the whole test set and write the two submissions from the bundle's checkpoints (the reference views must be
 cached first; see step 3 below):
