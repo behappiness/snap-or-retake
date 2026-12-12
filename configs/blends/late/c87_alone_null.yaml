@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): c87_alone_band with calibrate null instead of shift_band,
+# to test on the private pages whether shift_band cost the final ViT anything (EXPERIMENTS.md, "Private leaderboard").
+groups: {vit: [models/combo/c72_vitb_pv1]}
+method: fixed
+weights: {vit: 1.0}
+calibrate: null
+test_from: {vit: data/work/allpreds/c87_all.csv}

@@ -22,7 +22,7 @@ from src.model import expand_input, legacy_keys
 
 def test_every_config_loads():
     for f in sorted(Path("configs").rglob("*.yaml")):
-        if f.parent.name == "blends":
+        if "blends" in f.parts:
             continue
         cfg = load_config(f)
         assert cfg["seeds"], f

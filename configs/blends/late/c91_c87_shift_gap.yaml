@@ -1,0 +1,8 @@
+# 12 Dec, late submission (after the close; does not count): c91_all + c87_all, weights 0.5/0.50, shift_gap; stand-ins c83_cnx_pseudo_up + c72_vitb_pv1.
+groups:
+  cnx: [models/combo/c83_cnx_pseudo_up]
+  vit: [models/combo/c72_vitb_pv1]
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: shift_gap
+test_from: {cnx: data/work/allpreds/c91_all.csv, vit: data/work/allpreds/c87_all.csv}

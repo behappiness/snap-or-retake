@@ -261,10 +261,10 @@ Decisions as differences between uploads (B − A, negative is better; OOF of th
 | the 11 Dec chain on the ViT alone (OCR, pv1b, student, 5 seeds) | c101 vs c87 | 0 | −0.0021 | −0.0003 | no gain shown |
 | pick 1 vs the 10 Dec ViT alone | final_pick1_ocr vs c87_alone_band | −0.0039 | −0.0017 | −0.0000 | no gain shown |
 | second pseudo-label iteration | c103 vs c101 | 0 | −0.0002 | +0.0003 | no gain shown; chosen on the board |
-| `shift_gap` vs `linear_test` | all6_shiftgap vs all6_lintest | −0.0013 | +0.0001 | **+0.0007** | wrong |
-| `shift_gap` vs `logit_test` | all6_shiftgap vs all6_logit | −0.0016 | +0.0005 | **+0.0010** | wrong |
-| `shift_band` vs `linear_test` | all6_shift vs all6_lintest | −0.0010 | +0.0002 | +0.0008 | wrong |
-| the ViT alone vs the teacher pair (10 Dec) | c87_alone_band vs final_teachers_gap | +0.0025 | −0.0000 | −0.0006 | folds wrong |
+| `shift_gap` vs `linear_test` | all6_shiftgap vs all6_lintest | −0.0013 | +0.0001 | **+0.0007** | wrong (on pairs; see 1.) |
+| `shift_gap` vs `logit_test` | all6_shiftgap vs all6_logit | −0.0016 | +0.0005 | **+0.0010** | wrong (on pairs; see 1.) |
+| `shift_band` on the pair vs `linear_test` | all6_shift vs all6_lintest | −0.0010 | +0.0002 | +0.0008 | wrong on a pair (right on single models; see 1.) |
+| the ViT alone vs the teacher pair (10 Dec) | c87_alone_band vs final_teachers_gap | +0.0025 | −0.0000 | −0.0006 | folds wrong (teacher ConvNeXt; see 2.) |
 | the ViT student alone vs the student pair | c101 vs final_pick2_studentpair | +0.0027 | −0.0002 | −0.0007 | folds wrong |
 
 What was right: every large step the folds found carried to the private pages, often with more gain than on the folds
@@ -273,24 +273,60 @@ step the folds or the board rejected stayed rejected (test-domain ConvNeXt pretr
 
 Where we misled ourselves:
 
-1. **The correction.** `shift_gap` (and `shift_band` for single models) was chosen on 9 Dec by its OOF gain (−0.0013 vs
-   `linear_test`, −0.0016 vs `logit_test`, row 76). On the private pages it is 0.0007 and 0.0010 worse, on the same
-   members, so page noise largely cancels; the public board leaned the same way (`logit_test` best of the four), inside its
-   noise. Both final picks carry it. Hypothesis: the shift corrections are fitted to the out-of-fold errors of fold models,
-   which differ from those of all-data models on the test, while `linear_test` and `logit_test` fit only the label spread.
-   Untested: it needs the final models re-corrected and scored, which only a late submission can do.
-2. **The pair in the final form.** With fold models the pair beat the ViT alone by 0.0057 on the private pages, and the
-   folds kept ranking pairs first (+0.0025, +0.0027 for the ViT alone). Once the ViT had pv1 pretraining, the v8b views and
-   all the data, it alone was 0.0006-0.0007 better than the pair on the private pages (equal on the public ones). The stand-ins
-   are fold models, so the folds could not see this; the 8 Dec conclusion was carried to a model it was not confirmed on.
-3. **The last day was inside the noise.** The five files of 11 Dec span 0.10000-0.10132 on the private pages; pick 1 (0.10032) equals c87 alone from 10 Dec (0.10033, 3 seeds, no OCR, no students). Neither ranking found the
-   private order: the best OOF file (the OCR teacher pair) was 5th of these five, the best public file (c103) 3rd, and c101
-   (2nd public, 0.00021 behind c103) 1st. Replacing c101 by c103 on a 0.0002 public difference, a second iteration with no
-   fold run, was the selection noise the rules warn about; it cost 0.0003, and with it 3rd place (c101's 0.10000 vs 0.10016).
-4. **Why the students beat the fit.** On 11 Dec the student files beat their predicted public scores, read as pseudo-labels
-   transferring in a way the folds cannot see. The private residuals do not single out the students: c87 alone, no
-   student, beats its prediction by 0.0049, as c101 (0.0053) and c103 (0.0046); the pairs by 0.0010-0.0029. What beats the
-   fit is the all-data ViT alone, whose stand-ins (c72, c94: fold models) understate it.
+1. **The correction on pairs.** `shift_gap` was chosen on 9 Dec by its OOF gain (−0.0013 vs `linear_test`, −0.0016 vs
+   `logit_test`, row 76); on the old pair it is 0.0007 and 0.0010 worse on the private pages. The late submissions
+   (below) repeat the test on every final pair: `logit_test` beats `shift_gap` on five of six pairs by 0.0002-0.0006
+   (pick 1: 0.10000 vs 0.10032) and ties on the sixth, although the test-weighted OOF preferred `shift_gap` every time.
+   For single models `shift_band` was right: on c87 and c101 it beats every other correction, by 0.0003 to 0.0035, and the
+   test-weighted OOF picked it too. Pick 2's correction was right, pick 1's cost 0.0003.
+2. **Which pair.** With fold models the pair beat the ViT alone by 0.0057 on the private pages, and the folds kept ranking
+   pairs first. In the final form it depends on the ConvNeXt half: with a teacher ConvNeXt (c88, c99) the pair is
+   0.0006-0.0012 worse than the ViT alone; with a student ConvNeXt (c91, c100) it is equal or better (c91 + c87 −0.0002
+   with `shift_gap`, −0.0006 with `logit_test`; pick 1 +0.0002 against c98 alone). The stand-ins are fold models, so the
+   folds could not see this.
+3. **The last day was inside the noise.** The five files of 11 Dec span 0.10000-0.10132 on the private pages; pick 1
+   (0.10032) equals c87 alone from 10 Dec (0.10033, 3 seeds, no OCR, no students). Neither ranking found the private
+   order: the best OOF file (the OCR teacher pair) was 5th of these five, the best public file (c103) 3rd, and c101 (2nd
+   public, 0.00021 behind c103) 1st. Replacing c101 by c103 on a 0.0002 public difference, a second iteration with no fold
+   run, was the selection noise the rules warn about; it cost 0.0003, and with it 3rd place (c101's 0.10000 vs 0.10016).
+   The late files show the whole 11 Dec chain was not needed: c91 + c87, ready at 01:28 on 11 Dec, scores 0.10015 with
+   its planned `shift_gap` and 0.09972 with `logit_test`, the best private file we have.
+4. **Who gains from pseudo-labels.** On 11 Dec the student files beat their predicted public scores, read as pseudo-labels
+   transferring in a way the folds cannot see. The late files split it by family: pseudo-labels with upsampling gain
+   0.0050 and 0.0059 on the ConvNeXt (c91 vs c88, c100 vs c99) and nothing on the ViT (c101 vs c98 −0.0001; the second
+   iteration +0.0003). c87 alone, no student, beats its prediction by 0.0049, as c101 (0.0053): the all-data ViT beats
+   the fit because its stand-ins (c72, c94: fold models) understate it.
+5. **The OCR targets**, adopted on intervals that crossed zero, cost the ConvNeXt teacher 0.0014 (c99 vs c88) and the
+   ConvNeXt student 0.0006 (c100 vs c91) on the private pages and did nothing for the ViT (c98 vs c97 +0.0001).
+
+**Late submissions (12 Dec, after the close; they do not count).** Kaggle scores late uploads on both boards, so 35
+files test the final models' parts: `configs/blends/late/` (files in `submissions/late/`, rows in
+`reports/submissions.csv`). Single models use `shift_band` on their nearest fold version; differences are B − A.
+
+| question | B vs A | OOF w | public | private |
+|---|---|---|---|---|
+| correction, single ViT: `logit_test` / `linear_test` / none / `linear` / isotonic instead of `shift_band` | c101 variants vs c101 | +0.0006 / +0.0005 / +0.0002 / +0.0010 / +0.0027 | +0.0005 / +0.0009 / +0.0014 / +0.0021 / +0.0023 | +0.0003 / +0.0007 / +0.0014 / +0.0024 / +0.0035 |
+| the same on c87 | c87 variants vs c87 | +0.0004 / +0.0007 / +0.0008 / +0.0011 / +0.0016 | +0.0006 / +0.0006 / +0.0015 / +0.0013 / +0.0010 | +0.0003 / +0.0003 / +0.0021 / +0.0017 / +0.0026 |
+| correction, pick 1: `logit_test` / `linear_test` / `shift_band` / `linear` / none / isotonic instead of `shift_gap` | pick1 variants vs pick 1 | +0.0004 / +0.0006 / +0.0004 / +0.0011 / +0.0017 / +0.0032 | +0.0000 / +0.0003 / −0.0000 / +0.0009 / +0.0016 / +0.0008 | **−0.0003** / −0.0002 / +0.0000 / +0.0010 / +0.0020 / +0.0021 |
+| `logit_test` instead of `shift_gap`, other pairs | c88+c87 / c91+c87 / c99+c98 / c100+c101 / pick 1 at 25/75 | +0.0011 / +0.0005 / +0.0001 / +0.0008 / +0.0005 | −0.0002 / +0.0000 / −0.0003 / −0.0000 / +0.0003 | −0.0006 / −0.0004 / −0.0006 / −0.0002 / +0.0000 |
+| ConvNeXt v8b views instead of v8 | c88 vs c70 | +0.0000 | −0.0002 | −0.0002 |
+| the 10 Dec ConvNeXt (v8b) vs the 9 Dec one (6 seeds) | c88 vs c32_all6 | +0.0016 | −0.0012 | +0.0006 |
+| OCR targets, ConvNeXt teacher | c99 vs c88 | −0.0021 | +0.0016 | **+0.0014** |
+| OCR targets, ConvNeXt student | c100 vs c91 | +0.0000 | −0.0001 | +0.0006 |
+| OCR targets, ViT | c98 vs c97 | −0.0008 | −0.0003 | +0.0001 |
+| pseudo-labels + upsampling, ConvNeXt | c91 vs c88 / c100 vs c99 | −0.0056 / −0.0035 | −0.0054 / −0.0071 | **−0.0050 / −0.0059** |
+| pseudo-labels + upsampling, ViT | c101 vs c98 | +0.0008 | −0.0015 | −0.0001 |
+| second pseudo-label iteration, ViT | c103 vs c101 | +0.0000 | −0.0002 | +0.0003 |
+| pv1 pretraining + v8b views, ViT | c87 vs c33_all | −0.0021 | −0.0020 | **−0.0029** |
+| pv1b instead of pv1 (5 seeds vs 3) | c97 vs c87 | +0.0002 | −0.0004 | −0.0003 |
+| a 5th seed | c97 vs its 4 seeds / c103 vs its 4 seeds | 0 / 0 | −0.0003 / −0.0000 | +0.0001 / +0.0000 |
+| pair vs the ViT alone, teacher ConvNeXt | c88+c87 vs c87 / c99+c98 vs c98 | −0.0016 / −0.0022 | +0.0000 / +0.0008 | +0.0006 / +0.0012 |
+| pair vs the ViT alone, student ConvNeXt | c91+c87 vs c87 / pick 1 vs c98 | −0.0029 / −0.0027 | −0.0013 / −0.0010 | −0.0002 / +0.0002 |
+| pick 1 with the ViT weighted 0.75 | `shift_gap` / `logit_test` | +0.0006 / +0.0007 | +0.0003 / +0.0006 | −0.0003 / +0.0000 |
+
+Best private files: c91 + c87 `logit_test` **0.09972**, c97 (4 seeds) alone 0.09998, c101 alone, pick 1 with
+`logit_test` and pick 1 at 25/75 0.10000. Over the 35 late files the test-weighted OOF ranks the private scores best
+(Spearman 0.72), the public board next (0.70), the plain OOF worst (0.46).
 
 Leaderboard checks (public RMSE): row 6 trained on all photographs 0.13643; row 6's four fold models averaged 0.13564; the 16 fold models of rows 6-9 averaged (OOF 0.1149) 0.13559; the 24 fold models of the six-model mean (OOF 0.1116) with mirror TTA 0.13085 (`submissions/mean6_24folds_tta.csv`); row 21's four fold models with mirror TTA 0.12939 (`submissions/dinov2_pseudo_4fold_tta.csv`); the weighted mean of row 21 (x3) and three ConvNeXt models (OOF 0.1059) 0.12969 (`submissions/blend_dinov2x3_cnx3_tta.csv`); row 2's ResNet-18, four fold models, as a diagnostic, 0.15902 (`submissions/resnet18_768_4fold.csv`); the mean of rows 21 and 30, eight fold models, mirror TTA (OOF 0.1053) 0.12923 (`submissions/dinov2_base_ld_8folds_tta.csv`); the mean of rows 21, 30, 31 and 32 (four DINOv2 students, sixteen fold models, mirror TTA; OOF 0.1046) 0.12864 (`submissions/dinov2x4_16folds_tta.csv`); the mean of six DINOv2 students (rows 21, 30, 31, 32, 34, 36; OOF 0.1042) 0.12837 (`submissions/dinov2x6_24folds_tta.csv`); the mean of eight DINOv2 students, the six plus rows 41 and 42 on rectified pages (OOF 0.1031), 0.12688 (`submissions/dinov2x8_rect_32folds_tta.csv`): the rectified view helps on the test set as in the folds. The mean of nine, adding row 45 (OOF 0.1027), 0.12632 (`submissions/dinov2x9_rect_36folds_tta.csv`). The 50/50 blend of the photograph-view mean (six) and the rectified-view mean (five: rows 41, 42, 45, 48, 50), OOF 0.1024, 0.12544 (`submissions/dinov2_views11_5050_tta.csv`). c9 (6 Dec; TRICKS.md "Combination confirmed": DINOv3 ConvNeXt-T, photo + rectified views, pseudo-labels, page-aware augmentation on the photo view; 18 fold models of the 6-fold split, no TTA; OOF 0.0987 single, 0.0979 seed ensemble) 0.12769 (`submissions/c9_bgaug_6fold.csv`, Kaggle 59452056): better OOF than the views11 blend by 0.0045, worse public score by 0.0023. c9 with the linear map of row C6, 0.12233 (`submissions/c9_linear.csv`, Kaggle 59452382). c12 (row C7, no pseudo-labels; 18 fold models, uncalibrated; OOF 0.0959 single, 0.0939 ensemble) **0.11053** (`submissions/c12_6fold.csv`, Kaggle 59458202), the best so far; c19 (c12's config on the 4-fold split, seeds 42/1/2, 12 fold models; OOF 0.1007 single, 0.0982 ensemble) 0.11222 (`submissions/c19_4fold.csv`, Kaggle 59461302), predicted 0.1187: unpinned models beat the fit again. c12 on every photograph (T52; seeds 7-9, 3 models) 0.11150 (`submissions/c12_all_3seeds.csv`, Kaggle 59461927): +0.0010 vs c12's fold ensemble, no effect shown: 0.0118 better than c9, and 0.0092 better than the OOF fit predicted (0.1197 ± 0.0020). Its test predictions are more spread out (sd 0.2405 vs c9 0.2087) and follow the views11 teacher less (correlation 0.973 vs 0.995): the pseudo-labels pinned c9's test predictions. Every DINOv2 upload since row 21 trained on pseudo-labels (the mean6 teacher; read from the checkpoints' configs), as did c9, so the OOF→public fit mostly describes pinned models. From 6 Dec every upload is a row of `reports/submissions.csv`, its public score predicted from its OOF before the upload (`scripts/public_fit.py`), the actual one after; TRICKS.md "Test transfer" has the analysis.
 

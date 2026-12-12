@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): ConvNeXt student of c99 + c98, OCR, 5 seeds (pick 1 half), alone, shift_band fitted on c83_cnx_pseudo_up.
+groups:
+  m: [models/combo/c83_cnx_pseudo_up]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
+test_from: {m: data/work/allpreds/c100_all.csv}

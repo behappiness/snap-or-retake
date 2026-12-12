@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): the 9 Dec ConvNeXt, all data, 6 seeds, alone, shift_band fitted on c32_cnx_all2.
+groups:
+  m: [models/combo/c32_cnx_all2]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
+test_from: {m: data/work/allpreds/c32_all6.csv}

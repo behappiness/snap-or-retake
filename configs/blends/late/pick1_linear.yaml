@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): final_pick1_ocr with calibrate linear instead of shift_gap,
+# to test on the private pages whether shift_gap cost the final pair anything (EXPERIMENTS.md, "Private leaderboard").
+groups: {cnx: [models/combo/c83_cnx_pseudo_up], vit: [models/combo/c93_vitb_ocraux]}
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: linear
+test_from: {cnx: data/work/allpreds/c100_all.csv, vit: data/work/allpreds/c98_all.csv}

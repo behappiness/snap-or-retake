@@ -1,0 +1,8 @@
+# 12 Dec, late submission (after the close; does not count): c88_all + c87_all, weights 0.5/0.50, logit_test; stand-ins c70_cnx_data8 + c72_vitb_pv1.
+groups:
+  cnx: [models/combo/c70_cnx_data8]
+  vit: [models/combo/c72_vitb_pv1]
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: logit_test
+test_from: {cnx: data/work/allpreds/c88_all.csv, vit: data/work/allpreds/c87_all.csv}

@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): ViT pv1b + OCR, 5 seeds (OCR teacher, pick 1 half), alone, shift_band fitted on c93_vitb_ocraux.
+groups:
+  m: [models/combo/c93_vitb_ocraux]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
+test_from: {m: data/work/allpreds/c98_all.csv}

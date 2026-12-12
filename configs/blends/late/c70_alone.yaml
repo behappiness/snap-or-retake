@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): ConvNeXt, v8 data, all data, 3 seeds, alone, shift_band fitted on c70_cnx_data8.
+groups:
+  m: [models/combo/c70_cnx_data8]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
+test_from: {m: data/work/allpreds/c70_all.csv}

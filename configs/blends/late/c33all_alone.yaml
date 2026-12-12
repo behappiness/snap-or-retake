@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): the 8 Dec ViT, all data, 3 seeds (no pv1, old data), alone, shift_band fitted on c33_vitb_all2.
+groups:
+  m: [models/combo/c33_vitb_all2]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
+test_from: {m: data/work/allpreds/c33_all.csv}

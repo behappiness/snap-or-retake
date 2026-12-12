@@ -148,20 +148,22 @@ score but no fold run, so the two hedge between the folds and the board.
 
 ## What the private leaderboard says
 
-The private pages (two thirds of the test) confirm the big steps and expose the small ones; the full analysis, decision
-by decision, is "Private leaderboard" in EXPERIMENTS.md.
+The private pages (two thirds of the test) confirm the big steps and expose the small ones. After the close we also
+scored 35 late submissions that take the final models apart (`configs/blends/late/`); the full analysis, decision by
+decision, is "Private leaderboard" in EXPERIMENTS.md.
 
 - **Right:** every large step the folds found carried over, often with more gain than on the folds: dropping
   pseudo-labels that pinned the test predictions (−0.0215 private), the linear calibration (−0.0069), the ConvNeXt + ViT
-  pair over the ViT alone with fold models (−0.0057), pseudo-labels with upsampling (−0.0052). The rejected steps stayed
-  rejected (ConvNeXt pretraining on test pixels +0.0029, plain pseudo-labels +0.0015).
-- **Wrong:** the per-photograph corrections `shift_gap` / `shift_band`, chosen by their out-of-fold gain, are
-  0.0007-0.0010 worse on the private pages than the plain test-weighted maps (`linear_test`, `logit_test`) on the same
-  models; both picks use them. With the final, stronger ViT the folds still preferred the pair, but the ViT alone was
-  0.0006-0.0007 better privately.
-- **Noise:** the last day's five files lie within 0.0013 privately, and pick 1 (0.10032) equals the 10 Dec ViT alone
-  (0.10033). Neither the folds nor the public board ranked them right; our best private file, c101 alone (0.10000,
-  enough for 3rd), lost its place in the picks to its second iteration c103 on a 0.0002 public difference.
+  pair while the ViT was weak (−0.0057), pv1 pretraining with the v8b views for the ViT (−0.0029), and pseudo-labels with
+  upsampling for the ConvNeXt (−0.0050 to −0.0059). `shift_band` was the best correction for a single model (pick 2), and
+  the rejected steps stayed rejected (ConvNeXt pretraining on test pixels +0.0029, plain pseudo-labels +0.0015).
+- **Wrong:** on pairs, `logit_test` beats `shift_gap` by 0.0002-0.0006 (pick 1: 0.10000 vs 0.10032). The OCR targets
+  helped nowhere (ConvNeXt +0.0014, ViT +0.0001), nor did pseudo-labels for the ViT (−0.0001) or a second iteration
+  (+0.0003). A pair beats the ViT alone only when its ConvNeXt is a student.
+- **Noise:** the last day's five files lie within 0.0013, and the best file we have is c91 + c87, the pair ready before
+  the OCR chain: **0.09972** with `logit_test` (0.10015 with its planned `shift_gap`). Our best submitted file, c101 alone (0.10000,
+  enough for 3rd), lost its place in the picks to its second iteration c103 on a 0.0002 public difference. Over the late
+  files the test-weighted OOF ranked the private scores best (Spearman 0.72), the public board next (0.70).
 
 ## AI assistance
 

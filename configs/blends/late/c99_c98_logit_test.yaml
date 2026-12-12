@@ -1,0 +1,8 @@
+# 12 Dec, late submission (after the close; does not count): c99_all + c98_all, weights 0.5/0.50, logit_test; stand-ins c92_cnx_ocraux + c93_vitb_ocraux.
+groups:
+  cnx: [models/combo/c92_cnx_ocraux]
+  vit: [models/combo/c93_vitb_ocraux]
+method: fixed
+weights: {cnx: 0.5, vit: 0.5}
+calibrate: logit_test
+test_from: {cnx: data/work/allpreds/c99_all.csv, vit: data/work/allpreds/c98_all.csv}

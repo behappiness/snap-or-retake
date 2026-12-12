@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): final_pick2_vitstudent with calibrate logit_test instead of shift_band,
+# to test on the private pages whether shift_band cost the final ViT anything (EXPERIMENTS.md, "Private leaderboard").
+groups: {vit: [models/combo/c94_vitb_pairpseudo_up]}
+method: fixed
+weights: {vit: 1.0}
+calibrate: logit_test
+test_from: {vit: data/work/allpreds/c101_all.csv}
