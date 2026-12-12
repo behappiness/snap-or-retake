@@ -1,0 +1,5 @@
+# s3 = c97 without pv1b and without the background augmentation: the DINOv3 ViT-B/16 fine-tuned on the photograph and
+# its rectified page, flips at training and test time, nothing else. Two changes against c97 (s1 + s2).
+base: ../combo/c97_vitb_pv1b.yaml
+model: {init_backbone: null}
+train: {bgaug: null}

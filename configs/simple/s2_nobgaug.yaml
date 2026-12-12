@@ -1,0 +1,4 @@
+# s2 = c97 without the page-aware background augmentation (T77), so training needs no page masks. One change
+# against c97; trained on every photograph.
+base: ../combo/c97_vitb_pv1b.yaml
+train: {bgaug: null}

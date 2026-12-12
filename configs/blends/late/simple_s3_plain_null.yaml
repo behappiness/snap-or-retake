@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): simplest-model check, one ViT trained on every photograph, seed 42, flips4 TTA, c97 without pv1b and without bgaug (plain fine-tune on photo + rect views); uncalibrated.
+groups:
+  m: [models/combo/c97_vitb_pv1b]
+method: fixed
+weights: {m: 1.0}
+test_from: {m: data/work/simple/s3_plain_s42.csv}

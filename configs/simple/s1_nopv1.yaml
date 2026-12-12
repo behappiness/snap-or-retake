@@ -1,0 +1,4 @@
+# s1 = c97 without the pv1b pretraining (12 Dec, after the close: what is the simplest model as good as the final
+# picks?). The ViT starts from the DINOv3 weights. One change against c97; trained on every photograph.
+base: ../combo/c97_vitb_pv1b.yaml
+model: {init_backbone: null}

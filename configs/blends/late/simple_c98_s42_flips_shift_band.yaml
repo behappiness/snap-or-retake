@@ -1,0 +1,7 @@
+# 12 Dec, late submission (after the close; does not count): simplest-model check, c98 (ViT pv1b + OCR targets, all data) seed 42 only, flips4 TTA, shift_band fitted on c93 (fold stand-in).
+groups:
+  m: [models/combo/c93_vitb_ocraux]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
+test_from: {m: data/work/simple/c98_s42_flips.csv}

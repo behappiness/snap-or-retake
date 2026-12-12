@@ -149,7 +149,7 @@ score but no fold run, so the two hedge between the folds and the board.
 ## What the private leaderboard says
 
 The private pages (two thirds of the test) confirm the big steps and expose the small ones. After the close we also
-scored 84 late submissions that take the final models apart and revisit earlier directions (`configs/blends/late/`); the full analysis, decision by
+scored 98 late submissions that take the final models apart, revisit earlier directions and find the simplest model as good as the picks (`configs/blends/late/`); the full analysis, decision by
 decision, is "Private leaderboard" in EXPERIMENTS.md.
 
 - **Right:** every large step the folds found carried over, often with more gain than on the folds: dropping
@@ -168,6 +168,20 @@ decision, is "Private leaderboard" in EXPERIMENTS.md.
   enough for 3rd), lost its place in the picks to its second iteration c103 on a 0.0002 public difference. Among the 35 late
   files of the final chain the test-weighted OOF ranked the private scores best (Spearman 0.72), the public board next
   (0.70), the plain OOF last (0.46).
+- **The simplest model as good as the picks** is one DINOv3 ViT-B/16 on the photograph and its rectified page, with
+  pv1b pretraining and the page-aware background augmentation, trained on every photograph, with four test-time flips
+  and `shift_band`. With 4-5 seeds it scored 0.09998-0.10008, and with one seed 0.10067-0.10070. It needs no ConvNeXt, pseudo-labels or OCR targets. 14 more late files
+  took it apart (EXPERIMENTS.md, "Late submissions, part 3"). Each part costs this much when dropped:
+
+  | part dropped | private cost |
+  |---|---|
+  | the correction | about 0.0022 |
+  | pv1b | 0.0010-0.0028 |
+  | the background augmentation | about 0.0011 |
+  | the flips | about 0.0010 |
+  | five seeds down to one | 0.0005-0.0009 |
+
+  A plain fine-tune with neither pv1b nor the augmentation scores 0.10309 (three seeds).
 
 ## AI assistance
 
