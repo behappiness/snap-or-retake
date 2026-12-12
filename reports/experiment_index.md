@@ -165,5 +165,6 @@ lr 2e-5, 12 epochs, 768 px. Rejected runs stopped after seed 42 and are compared
 | c32 + c33, each half all-data, half fold models (8 Dec) | c32_all + c32, c33_all + c33 | 0.0882 (fold stand-in) | 0.10553 (predicted 0.1058): fold models dilute | 0.10286 |
 
 Single uploads with their public score are in the tables above; every upload, its hypothesis and its predicted score
-are rows of `reports/submissions.csv`. The 35 late submissions of 12 Dec (after the close: corrections, single models and pairs of the final
-chain) are `configs/blends/late/`; their analysis is EXPERIMENTS.md, "Late submissions".
+are rows of `reports/submissions.csv`. The 84 late submissions of 12 Dec (after the close: corrections, single models and pairs of the final
+chain, then older fold models, early architectures and blends never uploaded) are `configs/blends/late/` and the
+unuploaded files of `configs/blends/`; their analysis is EXPERIMENTS.md, "Late submissions".

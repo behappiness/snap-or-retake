@@ -1,0 +1,5 @@
+# 12 Dec, late submission (after the close; does not count): c19 with flips4 TTA, uncalibrated like the c19 upload (c19.yaml).
+groups:
+  m: [models/combo/c19_tta_flips4]
+method: fixed
+weights: {m: 1.0}

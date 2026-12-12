@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c34 fold models (c32 trained on the oof views) alone, shift_band.
+groups:
+  m: [models/combo/c34_cnx_all3]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

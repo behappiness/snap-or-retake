@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): row 24: head lr 1e-3, backbone x0.3: its 4 fold models, uncalibrated, as uploaded in that era.
+groups:
+  m: [models/p_lr03]
+method: fixed
+weights: {m: 1.0}
+test_dir: data/work/testpreds_late

@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c48 fold models (c32 + label-bin balancing 0.25, seed 42) alone, shift_band.
+groups:
+  m: [models/combo/c48_cnx_bal025]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

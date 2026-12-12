@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c72 fold models (ViT pv1, v8, seed 42) alone, shift_band.
+groups:
+  m: [models/combo/c72_s42]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

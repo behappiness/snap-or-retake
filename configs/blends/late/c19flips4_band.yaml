@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c19 fold models with flips4 TTA alone, shift_band.
+groups:
+  m: [models/combo/c19_tta_flips4]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

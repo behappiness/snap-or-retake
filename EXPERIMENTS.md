@@ -300,7 +300,7 @@ Where we misled ourselves:
    ConvNeXt student 0.0006 (c100 vs c91) on the private pages and did nothing for the ViT (c98 vs c97 +0.0001).
 
 **Late submissions (12 Dec, after the close; they do not count).** Kaggle scores late uploads on both boards, so 35
-files test the final models' parts: `configs/blends/late/` (files in `submissions/late/`, rows in
+files test the final models' parts (part 1; 49 more on earlier directions in part 2 below): `configs/blends/late/` (files in `submissions/late/`, rows in
 `reports/submissions.csv`). Single models use `shift_band` on their nearest fold version; differences are B − A.
 
 | question | B vs A | OOF w | public | private |
@@ -327,6 +327,58 @@ files test the final models' parts: `configs/blends/late/` (files in `submission
 Best private files: c91 + c87 `logit_test` **0.09972**, c97 (4 seeds) alone 0.09998, c101 alone, pick 1 with
 `logit_test` and pick 1 at 25/75 0.10000. Over the 35 late files the test-weighted OOF ranks the private scores best
 (Spearman 0.72), the public board next (0.70), the plain OOF worst (0.46).
+
+**Late submissions, part 2: the earlier directions (12 Dec).** 49 more files score older fold models, early
+architectures and 22 blends prepared but never uploaded (in `configs/blends/` and `configs/blends/late/`). The early
+models' stored test predictions lack a seed column, so copies with it (each folder holds one seed) are in
+`data/work/testpreds_late/`; the rebuilt views11 blend matches its 29 Nov upload exactly, and two blends that are the same
+file (`pt_c70_s42`, `late/c70s42_band`) score identically. Seed repeats move a single-seed model by at most 0.0005 on the
+private pages (rows 48 vs 41: −0.0000; 50 vs 45: +0.0000; avgmax seeds −0.0005).
+
+| question | B vs A | OOF | OOF w | public | private |
+|---|---|---|---|---|---|
+| test-time flips (T60) | c12 / c19 with flips4 vs without | −0.0011 / −0.0011 | −0.0004 / −0.0004 | −0.0009 / −0.0015 | **−0.0000 / +0.0003** |
+| `shift_band` vs uncalibrated, single fold models | c19, c32, c33, c28, c14 | −0.0000 to +0.0018 | −0.0002 to −0.0015 | −0.0003 to −0.0026 | **−0.0010 to −0.0039** |
+| corrections vs uncalibrated, c32 + c33 fold pair: `linear` / `linear_test` / `logit_test` / `shift_band` / `shift_gap` | | +0.0005 / +0.0010 / +0.0014 / +0.0000 / −0.0002 | −0.0006 / −0.0009 / −0.0013 / −0.0014 / −0.0019 | −0.0014 / −0.0022 / −0.0026 / −0.0019 / −0.0020 | −0.0018 / −0.0034 / **−0.0037** / −0.0025 / −0.0026 |
+| linear calibration, the DINOv2 views11 blend | views11_linear vs views11 | +0.0007 | −0.0020 | −0.0037 | −0.0054 |
+| the 7 Dec ConvNeXt recipe (masks v5, p05, flips, 18 epochs, A4 rect 1086) | c32 vs c19, shift_band | −0.0067 | −0.0063 | −0.0026 | **+0.0002** |
+| v8 page data, ConvNeXt | c70 vs c32 | +0.0018 | +0.0016 | −0.0012 | +0.0011 |
+| trained on the oof views | c34 vs c32 | +0.0009 | +0.0011 | −0.0007 | −0.0004 |
+| one seed instead of three | c32 / c70 | −0.0002 / +0.0007 | −0.0006 / +0.0008 | +0.0006 / +0.0000 | +0.0005 / +0.0017 |
+| label-bin balancing (rejected) | c48 vs c32 seed 42 | +0.0067 | +0.0080 | +0.0037 | +0.0025 |
+| plain pseudo-labels, alone / in the pair | c37 vs c32 | −0.0022 / +0.0003 | −0.0019 / +0.0003 | −0.0037 / −0.0004 | −0.0008 / +0.0015 |
+| ViT: all tricks / 18 epochs + A4 rect | c28 vs c14 / c33 vs c28 | −0.0002 / −0.0052 | +0.0002 / −0.0052 | +0.0007 / −0.0014 | +0.0003 / −0.0012 |
+| ViT: pv1 pretraining + v8 data | c72 (seed 42) vs c33 | +0.0003 | −0.0010 | −0.0028 | **−0.0041** |
+| ViT self-training, alone (c79 / c90 upsampled) | vs c72 seed 42 | +0.0022 / +0.0020 | +0.0013 / +0.0014 | −0.0009 / −0.0016 | +0.0000 / −0.0001 |
+| ViT self-training in the pair with c83 | c83 + c79 / c90 vs c83 + c72 | +0.0010 / +0.0009 | +0.0005 / +0.0006 | −0.0007 / −0.0009 | −0.0004 / −0.0004 |
+| ViT vs ConvNeXt, 8 Dec | c33 vs c32, shift_band | −0.0019 | −0.0013 | −0.0024 | +0.0008 |
+| pair vs the ViT alone, fold models | c32 + c33 vs c33 / c83 + c72 vs c72 | −0.0036 / −0.0043 | −0.0032 / −0.0037 | −0.0008 / −0.0010 | −0.0031 / −0.0003 |
+| v8 + pv1 fold teacher pair | c70 + c72 vs c32 + c33, shift_gap | +0.0008 | +0.0001 | −0.0018 | −0.0011 |
+| ImageNet ConvNeXt-S vs T (row 9 vs 6, rejected: cost; row 6's upload may lack the mirror TTA) | | −0.0008 | −0.0015 | +0.0001 | −0.0019 |
+| head lr split (row 24 vs 17, rejected) | | −0.0007 | −0.0027 | −0.0006 | −0.0022 |
+| DINOv2-B vs ConvNeXt-T students (row 21 vs 17) | | −0.0055 | −0.0097 | −0.0018 | −0.0019 |
+| layer decay (row 30 vs 21, adopted) | | −0.0008 | +0.0011 | +0.0000 | +0.0002 |
+| 868 px vs 644 (row 31 vs 21 / 36 vs 30, rejected: cost) | | −0.0010 / −0.0008 | −0.0004 / −0.0011 | −0.0012 / −0.0020 | −0.0016 / −0.0023 |
+| DINOv2-L vs B (row 32 vs 21) / colour + jitter (row 34 vs 30) | | +0.0005 / +0.0001 | +0.0023 / +0.0001 | −0.0004 / −0.0000 | −0.0005 / −0.0002 |
+| the rectified page, A4 910 x 644 (row 41 vs 30) | | −0.0010 | −0.0004 | −0.0050 | **−0.0071** |
+| rect letterboxed to 644 / at 1092 x 770 (rows 42, 45 vs 41) | | +0.0021 / +0.0005 | +0.0038 / +0.0004 | +0.0010 / −0.0002 | +0.0007 / −0.0011 |
+
+What part 2 adds:
+
+- **The folds under-read every change that moves the test domain.** The rectified view (−0.0010 OOF, −0.0071 private),
+  pv1 pretraining on our views of the training and test pixels (+0.0003, −0.0041), calibration of single models
+  (plain OOF says worse, private −0.0010 to −0.0039) and pseudo-labels with upsampling (above) all gained far more on the
+  test than on the folds. The test-weighted OOF read the calibrations right where the plain OOF did not.
+- **The folds over-read in-domain refinements.** The 7 Dec ConvNeXt recipe gained 0.0067 on the folds and nothing on the
+  private pages; test-time flips 0.0011-0.0020 and nothing. The v8 page data, kept although the folds said +0.0018 for the ConvNeXt,
+  cost it 0.0011 privately (for the ViT it came with pv1: −0.0041 together).
+  The ViT's 18 epochs + A4 view (−0.0052 OOF) kept a quarter of its gain (−0.0012).
+- **On pairs, the test-weighted maps win again:** `logit_test` −0.0037 and `linear_test` −0.0034 against `shift_gap`
+  −0.0026 on the c32 + c33 fold pair, as on the final pairs.
+- **Rejected for cost, but they helped:** ConvNeXt-S (−0.0019), the head lr split (−0.0022) and 868 px DINOv2 (−0.0016,
+  −0.0023); all were inside the fold noise, as their verdicts said, but the private pages favoured each.
+- Over all 84 late files the public board ranks the private scores best (Spearman 0.93), the test-weighted OOF next
+  (0.89), the plain OOF last (0.81).
 
 Leaderboard checks (public RMSE): row 6 trained on all photographs 0.13643; row 6's four fold models averaged 0.13564; the 16 fold models of rows 6-9 averaged (OOF 0.1149) 0.13559; the 24 fold models of the six-model mean (OOF 0.1116) with mirror TTA 0.13085 (`submissions/mean6_24folds_tta.csv`); row 21's four fold models with mirror TTA 0.12939 (`submissions/dinov2_pseudo_4fold_tta.csv`); the weighted mean of row 21 (x3) and three ConvNeXt models (OOF 0.1059) 0.12969 (`submissions/blend_dinov2x3_cnx3_tta.csv`); row 2's ResNet-18, four fold models, as a diagnostic, 0.15902 (`submissions/resnet18_768_4fold.csv`); the mean of rows 21 and 30, eight fold models, mirror TTA (OOF 0.1053) 0.12923 (`submissions/dinov2_base_ld_8folds_tta.csv`); the mean of rows 21, 30, 31 and 32 (four DINOv2 students, sixteen fold models, mirror TTA; OOF 0.1046) 0.12864 (`submissions/dinov2x4_16folds_tta.csv`); the mean of six DINOv2 students (rows 21, 30, 31, 32, 34, 36; OOF 0.1042) 0.12837 (`submissions/dinov2x6_24folds_tta.csv`); the mean of eight DINOv2 students, the six plus rows 41 and 42 on rectified pages (OOF 0.1031), 0.12688 (`submissions/dinov2x8_rect_32folds_tta.csv`): the rectified view helps on the test set as in the folds. The mean of nine, adding row 45 (OOF 0.1027), 0.12632 (`submissions/dinov2x9_rect_36folds_tta.csv`). The 50/50 blend of the photograph-view mean (six) and the rectified-view mean (five: rows 41, 42, 45, 48, 50), OOF 0.1024, 0.12544 (`submissions/dinov2_views11_5050_tta.csv`). c9 (6 Dec; TRICKS.md "Combination confirmed": DINOv3 ConvNeXt-T, photo + rectified views, pseudo-labels, page-aware augmentation on the photo view; 18 fold models of the 6-fold split, no TTA; OOF 0.0987 single, 0.0979 seed ensemble) 0.12769 (`submissions/c9_bgaug_6fold.csv`, Kaggle 59452056): better OOF than the views11 blend by 0.0045, worse public score by 0.0023. c9 with the linear map of row C6, 0.12233 (`submissions/c9_linear.csv`, Kaggle 59452382). c12 (row C7, no pseudo-labels; 18 fold models, uncalibrated; OOF 0.0959 single, 0.0939 ensemble) **0.11053** (`submissions/c12_6fold.csv`, Kaggle 59458202), the best so far; c19 (c12's config on the 4-fold split, seeds 42/1/2, 12 fold models; OOF 0.1007 single, 0.0982 ensemble) 0.11222 (`submissions/c19_4fold.csv`, Kaggle 59461302), predicted 0.1187: unpinned models beat the fit again. c12 on every photograph (T52; seeds 7-9, 3 models) 0.11150 (`submissions/c12_all_3seeds.csv`, Kaggle 59461927): +0.0010 vs c12's fold ensemble, no effect shown: 0.0118 better than c9, and 0.0092 better than the OOF fit predicted (0.1197 ± 0.0020). Its test predictions are more spread out (sd 0.2405 vs c9 0.2087) and follow the views11 teacher less (correlation 0.973 vs 0.995): the pseudo-labels pinned c9's test predictions. Every DINOv2 upload since row 21 trained on pseudo-labels (the mean6 teacher; read from the checkpoints' configs), as did c9, so the OOF→public fit mostly describes pinned models. From 6 Dec every upload is a row of `reports/submissions.csv`, its public score predicted from its OOF before the upload (`scripts/public_fit.py`), the actual one after; TRICKS.md "Test transfer" has the analysis.
 

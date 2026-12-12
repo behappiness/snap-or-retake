@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c14 fold models (ViT-B, flips4, 3 seeds) alone, shift_band.
+groups:
+  m: [models/combo/c14_tta_flips4]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c32 fold models, seed 42 only, alone, shift_band.
+groups:
+  m: [models/combo/c32_s42]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

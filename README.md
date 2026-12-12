@@ -149,21 +149,25 @@ score but no fold run, so the two hedge between the folds and the board.
 ## What the private leaderboard says
 
 The private pages (two thirds of the test) confirm the big steps and expose the small ones. After the close we also
-scored 35 late submissions that take the final models apart (`configs/blends/late/`); the full analysis, decision by
+scored 84 late submissions that take the final models apart and revisit earlier directions (`configs/blends/late/`); the full analysis, decision by
 decision, is "Private leaderboard" in EXPERIMENTS.md.
 
 - **Right:** every large step the folds found carried over, often with more gain than on the folds: dropping
   pseudo-labels that pinned the test predictions (−0.0215 private), the linear calibration (−0.0069), the ConvNeXt + ViT
-  pair while the ViT was weak (−0.0057), pv1 pretraining with the v8b views for the ViT (−0.0029), and pseudo-labels with
-  upsampling for the ConvNeXt (−0.0050 to −0.0059). `shift_band` was the best correction for a single model (pick 2), and
+  pair while the ViT was weak (−0.0057), the rectified page as a second view (−0.0071 for DINOv2), pv1 pretraining for the
+  ViT (−0.0041 on fold models, −0.0029 all-data), and pseudo-labels with upsampling for the ConvNeXt (−0.0050 to −0.0059).
+  The folds under-read each of these: they change what the model sees of the test domain. `shift_band` was the best correction for a single model (pick 2), and
   the rejected steps stayed rejected (ConvNeXt pretraining on test pixels +0.0029, plain pseudo-labels +0.0015).
 - **Wrong:** on pairs, `logit_test` beats `shift_gap` by 0.0002-0.0006 (pick 1: 0.10000 vs 0.10032). The OCR targets
   helped nowhere (ConvNeXt +0.0014, ViT +0.0001), nor did pseudo-labels for the ViT (−0.0001) or a second iteration
-  (+0.0003). A pair beats the ViT alone only when its ConvNeXt is a student.
+  (+0.0003). A pair beats the ViT alone only when its ConvNeXt is a student. In-domain refinements were over-read by
+  the folds: test-time flips (−0.0011 to −0.0020 OOF, nothing private) and the 7 Dec ConvNeXt recipe (−0.0067 OOF,
+  +0.0002 private).
 - **Noise:** the last day's five files lie within 0.0013, and the best file we have is c91 + c87, the pair ready before
   the OCR chain: **0.09972** with `logit_test` (0.10015 with its planned `shift_gap`). Our best submitted file, c101 alone (0.10000,
-  enough for 3rd), lost its place in the picks to its second iteration c103 on a 0.0002 public difference. Over the late
-  files the test-weighted OOF ranked the private scores best (Spearman 0.72), the public board next (0.70).
+  enough for 3rd), lost its place in the picks to its second iteration c103 on a 0.0002 public difference. Among the 35 late
+  files of the final chain the test-weighted OOF ranked the private scores best (Spearman 0.72), the public board next
+  (0.70), the plain OOF last (0.46).
 
 ## AI assistance
 

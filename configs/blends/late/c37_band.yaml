@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c37 fold models (c32 + plain pseudo-labels, 3 seeds) alone, shift_band.
+groups:
+  m: [models/combo/c37_cnx_pseudo]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band

@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): DINOv2-B ld + RGB jitter: its 4 fold models, uncalibrated, as uploaded in that era.
+groups:
+  m: [models/d_dinov2_ld_rgbj]
+method: fixed
+weights: {m: 1.0}
+test_dir: data/work/testpreds_late

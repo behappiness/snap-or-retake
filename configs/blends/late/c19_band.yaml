@@ -1,0 +1,6 @@
+# 12 Dec, late submission (after the close; does not count): c19 fold models (no TTA) alone, shift_band.
+groups:
+  m: [models/combo/c19_nopseudo_4fold]
+method: fixed
+weights: {m: 1.0}
+calibrate: shift_band
